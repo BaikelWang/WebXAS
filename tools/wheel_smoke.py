@@ -17,21 +17,26 @@ import httpx
 from fetch_test_inputs import fetch, ZNSE, ROOT
 
 
-# Close the installed server via stdin so a Windows venv launcher also waits
+# Stop the installed server gracefully so a Windows venv launcher also waits
 # for its underlying interpreter before TemporaryDirectory is removed.
 SERVER_PROGRAM = """
 import sys
+from pathlib import Path
 from threading import Thread
+from time import sleep
 
 import uvicorn
 
 server = uvicorn.Server(uvicorn.Config("xasweb.app:app", host="127.0.0.1", port=int(sys.argv[1])))
 
-def stop_on_eof():
-    sys.stdin.buffer.read()
+stop_file = Path(sys.argv[2])
+
+def stop_when_requested():
+    while not stop_file.is_file():
+        sleep(0.1)
     server.should_exit = True
 
-Thread(target=stop_on_eof, daemon=True).start()
+Thread(target=stop_when_requested, daemon=True).start()
 server.run()
 """
 
@@ -82,9 +87,10 @@ def main():
         env.pop('PYTHONPATH',None)
         env['XASWEB_RUNTIME_ROOT'] = directory
         env['PYTHONUTF8'] = '1'
+        stop_file = Path(directory) / 'stop'
         with tempfile.TemporaryFile() as output:
-            server = subprocess.Popen([sys.executable, '-c', SERVER_PROGRAM, str(port)],
-                cwd=directory, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
+            server = subprocess.Popen([sys.executable, '-c', SERVER_PROGRAM, str(port), str(stop_file)],
+                cwd=directory, env=env, stdout=output, stderr=output)
             try:
                 with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=45,trust_env=False) as client:
                     for _ in range(180):
@@ -92,14 +98,17 @@ def main():
                             output.seek(0)
                             raise RuntimeError(output.read().decode(errors='replace')[-3000:])
                         try:
-                            if client.get('/api/health').status_code==200:
+                            if client.get('/api/health', timeout=2).status_code==200:
                                 break
                         except httpx.TransportError:
                             pass
                         time.sleep(.5)
+                    else:
+                        output.seek(0)
+                        raise RuntimeError(output.read().decode(errors='replace')[-3000:] or 'Installed server did not become ready.')
                     print(json.dumps(check_server(client,raw),indent=2))
             finally:
-                server.stdin.close()
+                stop_file.touch()
                 try:
                     server.wait(timeout=20)
                 except subprocess.TimeoutExpired:
