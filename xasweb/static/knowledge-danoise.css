@@ -1,0 +1,57 @@
+.danoise .paper figure,
+.danoise .chart { margin: 0; }
+.danoise .paper .case-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border: 1px solid #d5e2e0;
+  border-radius: 8px;
+}
+.danoise .paper figcaption { padding: 10px 0 2px; }
+.danoise .position-summary { margin: 13px 0; padding: 12px 14px; border-left: 3px solid #218074; background: #eef6f2; color: #25453e; }
+.danoise .frame-selector { padding: 14px 16px; background: #f3f7f6; border-radius: 8px; }
+.danoise .frame-selector label { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.danoise .frame-selector output,
+.danoise table { font-variant-numeric: tabular-nums; }
+.danoise input[type="range"] { display: block; width: 100%; margin: 10px 0; accent-color: #18796d; }
+.danoise .frame-description { padding: 6px 0; min-height: 3em; font-variant-numeric: tabular-nums; }
+.danoise .chart canvas { display: block; width: 100%; height: 248px; background: #fff; }
+.danoise .chart { margin-bottom: 24px; }
+.danoise .chart figcaption { color: #516474; }
+.danoise .stage-wrap { overflow-x: auto; margin-bottom: 16px; }
+.danoise .stage-wrap table { width: 100%; min-width: 245px; }
+.danoise .stage-wrap th,
+.danoise .stage-wrap td { padding: 9px 8px; }
+.danoise .stage-wrap tr[data-current] { background: #e7f3ee; }
+.danoise .notice { margin-top: 12px; color: #6c411f; }
+.danoise .notice:empty { display: none; }
+.danoise .danoise-action { padding: 12px 15px; border-radius: 8px; color: white; background: #186c61; border: 1px solid #186c61; font-weight: 700; }
+.danoise .danoise-action:disabled { opacity: .58; cursor: not-allowed; }
+.danoise .result-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 20px; }
+@media (max-width: 600px) {
+  .danoise .chart canvas { height: 226px; }
+  .danoise .tabs a { text-align: center; }
+  .danoise .frames-jump { gap: 6px; }
+}
+.danoise .paper figure { padding: 0 17px 14px; }
+.danoise .paper .case-cover { max-width: none; }
+.danoise .paper .page-selector { padding: 0 17px; }
+.danoise .position-summary { margin: 13px 17px; font-size: .9rem; }
+.danoise .page-selector { display: flex; flex-wrap: wrap; gap: 7px; }
+.danoise .page-selector button {
+  font: inherit;
+  font-size: .8rem;
+  color: #265044;
+  padding: 4px 9px;
+  background: #fafbf8;
+  border: 1px solid #d5dfd2;
+  border-radius: 5px;
+}
+.danoise .page-selector button[aria-pressed="true"] { background: #e2ece1; border-color: #aabaad; }
+.danoise .frames-jump { padding: 0; }
+.danoise .stage-wrap table { border-collapse: collapse; font-size: .86rem; text-align: left; }
+.danoise .stage-wrap caption { color: #465d50; font-size: .83rem; text-align: left; margin-bottom: 5px; }
+.danoise .stage-wrap thead { background: #edf1e7; }
+.danoise .stage-wrap tbody tr { border-bottom: 1px solid #dce4da; }
+@media (max-width: 360px) { .danoise .tabs a { font-size: .78rem; } }

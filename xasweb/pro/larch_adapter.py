@@ -114,6 +114,35 @@ def validate_snapshot(spec):
     return compiled
 
 
+def _validate_measurement_sampling(store, project_id, dataset, processing, k, lo, hi, rmax):
+    """Reject internal gaps that omit half a nominal oscillation at the requested R limit."""
+    if dataset.kind == "mu":
+        from larch.xafs.xafsutils import ETOK
+
+        energy = load_array(store, project_id, processing.arrays["energy"])
+        ek0 = processing.metadata.get("metrics", {}).get("ek0_eV")
+        if ek0 is None:
+            raise FitError("missing_energy_origin", "缺少本次处理使用的 E→k 原点，请重新处理原始谱。", dataset.id)
+        measured_k = np.sqrt(np.maximum(energy - ek0, 0.0) * ETOK)
+    else:
+        measured_k = k
+
+    # The energy grid cannot be used to prove a mode near Rmax when a missing
+    # interval spans at least half a sin(2 k Rmax + phase) cycle. Passing this
+    # necessary sampling screen does not establish identifiability.
+    relevant_intervals = (measured_k[:-1] < hi) & (measured_k[1:] > lo)
+    limits = np.pi / (2.0 * rmax)
+    gaps = np.flatnonzero(relevant_intervals & (np.diff(measured_k) > limits + 1e-10))
+    if len(gaps):
+        left, right = measured_k[gaps[0]:gaps[0]+2]
+        raise FitError(
+            "fit_sampling_gap",
+            f"原始采样在 {left:.3f}–{right:.3f} Å⁻¹ 存在未测量区间，"
+            f"超过当前 R 上限对应的半周期 {limits:.3f} Å⁻¹。请调整窗口或补测。",
+            dataset.id,
+        )
+
+
 def validate_fit_input(store, project_id, dataset, processing, binding, noise_override=None):
     """Use the same measured-support and noise gate in preflight and the worker."""
     _processing_identity(dataset, processing)
@@ -129,6 +158,7 @@ def validate_fit_input(store, project_id, dataset, processing, binding, noise_ov
     if lo < k[0] - 1e-10 or hi > k[-1] + 1e-10:
         raise FitError('fit_coverage', f'拟合含渐变窗需覆盖 {lo:.3f}–{hi:.3f} Å⁻¹，处理版本仅支持 '
                        f'{k[0]:.3f}–{k[-1]:.3f} Å⁻¹。请显式缩小窗口或重选处理版本。', dataset.id)
+    _validate_measurement_sampling(store, project_id, dataset, processing, k, lo, hi, t.rmax)
     if k[-1] > t.kstep * (t.nfft // 2 - 1):
         raise FitError('fft_coverage', 'FFT 网格不足以覆盖已处理 k 范围。', dataset.id)
     noise = noise_override if noise_override is not None else (
@@ -297,6 +327,7 @@ def fit_snapshot(store,project_id,spec,*,run_id=None,context=None):
         fit_result.metadata={**diagnostic_metadata,"attempts":attempts,"resolved_noise":resolved_noise,"residual_layout":layout,
             "data_only_global_scale":scale,"elapsed_seconds":time.monotonic()-started,"experimental_correction_states":correction,
             "calibration_links":calibration_links,
+            "statistics_domain": "in_sample", "held_out_prediction": "not_evaluated",
             "scope":"conditional on selected paths, processing, noise and calibration assumptions; not independent scientific validation"}
     return FitRun(id=run_id,model_id=spec.model.id,input_snapshot=spec,snapshot_sha256=digest,
         task_state="timed_out" if time.monotonic()>=deadline else "succeeded",result=fit_result,started_at=started_at,finished_at=utc_now())

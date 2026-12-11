@@ -1,10 +1,87 @@
-body{background:#f7f8f5;color:#1e3028;font-family:"Instrument Sans",Arial,"Microsoft YaHei",sans-serif}.pro-header{max-width:none;height:63px;gap:28px;padding:0 max(20px,calc((100% - 1232px)/2));border-bottom:1px solid #dce4dc}.pro-header>.brand{font-size:22px;letter-spacing:-.04em}.pro-header nav{display:flex;gap:18px}.pro-header nav a,.steps a{color:#315a46}.pro-header>span{margin-left:auto;color:#5c695e;font-size:13px}
-main{max-width:1280px}.card{border-color:#dce4dc;border-radius:12px;box-shadow:none}.project-title h1{letter-spacing:-.025em}.project-extra{max-width:640px;margin-top:6px}.project-extra summary{font-size:13px}.project-title .badge:empty{display:none}
-body:not(.has-project) .workspace,body:not(.has-project) #revision,body:not(.has-project) #export-project{display:none}
-body:not(.has-model) .model-fields{display:none}
-.steps{flex-wrap:wrap;gap:6px}.steps a{padding:8px 12px;background:#eff2ec}.steps a[aria-current]{color:white;background:#295844}
-body[data-pro-stage=data-section] :is(#model-section,#result-section),body[data-pro-stage=model-section] :is(#data-section,#result-section),body[data-pro-stage=result-section] :is(#data-section,#model-section){display:none}
-#job-panel:not([hidden]){background:#edf3ee;padding:14px 20px;border:1px solid #c4d5ca;border-radius:10px;margin:12px 0}
-#status:empty,.model-fields:empty{display:none}
-:focus-visible{outline:3px solid #4a826b;outline-offset:3px}
-@media(max-width:650px){.pro-header{padding:10px 14px;gap:12px;flex-wrap:wrap;height:auto}.pro-header nav{gap:9px}.pro-header>span{font-size:12px}.project-extra .toolbar{display:grid}.steps a{font-size:12px;padding:6px 8px}.workspace .sidebar{margin-bottom:12px}}
+:root {background: #f7f7f3}
+body {
+  min-height: 100vh;
+  color: #252b33;
+  background: #f7f7f3;
+  font-family: "Instrument Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+header.platform-header {display: block; height: auto; padding: 0}
+main {max-width: 1440px; margin: 26px auto; padding: 0 clamp(18px, 4vw, 64px)}
+.card {border-color: #dedfda; border-radius: 9px; box-shadow: none}
+.editor-heading {display:flex; align-items:center; justify-content:space-between; gap:20px; margin:6px 0 24px}
+.editor-heading h1 {font-size:clamp(26px,3vw,34px); line-height:1.25; margin:0; letter-spacing:-.035em}
+.editor-heading p {margin:6px 0 0; color:#5d6875}
+.editor-return {flex:none; display:inline-flex; align-items:center; border:1px solid #cdd3da; border-radius:6px; color:#394451; background:white; font-weight:550; text-decoration:none; padding:9px 14px}
+.editor-return:hover {background:#f2f5f8}
+.project-title h2 {font-size:20px; margin:0 0 5px; overflow-wrap:anywhere}
+.project-title p, #project-empty p {margin:0; color:#5d6875}
+body:not(.has-project) #project-actions {margin-top:0}
+body:not(.has-project) #project-actions > summary {display:none}
+#project-empty {padding-top:16px; margin-top:18px; border-top:1px solid #e1e6eb}
+#project-empty h3 {margin:0 0 5px; font-size:17px}
+body:not(.has-project) .project-bar {max-width:760px}
+.project-utilities {display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:8px}
+#model-heading {scroll-margin-top:18px}
+#model-heading:focus {outline:none}
+.project-title .badge:empty {display: none}
+.project-bar .toolbar {margin: 18px 0 0}
+.project-extra {max-width: 720px; margin-top: 15px}
+.project-extra summary {font-size: 13px}
+.project-extra .toolbar {margin-top: 8px}
+body:not(.has-project) .workspace, body:not(.has-project) #revision, body:not(.has-project) #export-project,
+body:not(.has-model) .model-fields {display: none}
+.steps {flex-wrap: wrap; gap: 6px; margin-bottom: 16px}
+.steps a {
+  padding: 7px 13px;
+  background: white;
+  border: 1px solid #dedfda;
+  color: #4e5b69;
+  border-radius: 6px;
+}
+.steps a[aria-current] {background: #eaf0f8; color: #34577d; border-color: #b6c9df; font-weight: 600}
+body[data-pro-stage=data-section] :is(#model-section,#result-section),
+body[data-pro-stage=model-section] :is(#data-section,#result-section),
+body[data-pro-stage=result-section] :is(#data-section,#model-section) {display: none}
+#job-panel:not([hidden]) {background: #edf2f8; padding: 14px 18px; border: 1px solid #c4d2e2; border-radius: 8px; margin: 12px 0}
+#status:empty, .model-fields:empty {display: none}
+#status {color: #5b6673}
+main button {
+  color: white;
+  background: #292d34;
+  border-color: #292d34;
+  border-radius: 6px;
+}
+main button.secondary {color: #394451; background: white; border-color: #cdd3da}
+main button:not(:disabled):hover {background: #181c23}
+main button.secondary:not(:disabled):hover {background: #f2f5f8}
+.dataset-row button {color: #394e68; background: transparent}
+.dataset-row button:not(:disabled):hover {color: #23476f; background: #f2f5f8}
+.dataset-row.active, .badge, .metric {background: #eef2f7; color: #465d77}
+.section-head h2 {font-size: 20px}
+main p, label, .hint, .empty, .legend, .metric small {color: #5c6775}
+summary {color: #3e5d80}
+input, select, textarea {color: #26323e; border-color: #ccd3db}
+input[type=checkbox], progress {accent-color: #42688f}
+th, pre {color: #425060; background: #f3f5f8}
+hr, td, th, .plot, .dataset-row {border-color: #e1e6eb}
+:focus-visible {outline: 2px solid #4974a8; outline-offset: 3px}
+@media (max-width: 650px) {
+  main {padding-inline: 16px}
+  main {margin-top: 16px}
+  .editor-heading {align-items:flex-start; gap:10px}
+  .editor-heading p {font-size:13px}
+  .editor-return {padding:8px 10px; font-size:13px}
+  .project-extra .toolbar {display: grid}
+  .steps a {font-size: 12px; padding: 6px 8px}
+  .workspace .sidebar {margin-bottom: 12px}
+}
+body.model-panel {background:#fffefa}
+body.model-panel>header,body.model-panel .editor-heading,body.model-panel #project-panel,body.model-panel main>section:first-of-type,body.model-panel .steps,body.model-panel #data-section,body.model-panel #result-section,body.model-panel #job-panel {display:none!important}
+body.model-panel main {margin:0 auto;padding:9px 14px;max-width:none}
+body.model-panel #editor-workspace {display:block}
+body.model-panel .sidebar {position:static;margin:0 0 8px;padding:10px 12px}
+body.model-panel .sidebar .hint,body.model-panel .sidebar #upload-spectra,body.model-panel .sidebar #refresh-project,body.model-panel .sidebar #run-select {display:none}
+body.model-panel .sidebar .section-head h2,body.model-panel #model-heading {font-size:16px}
+body.model-panel #model-section {display:block;padding:12px}
+body.model-panel #save-model,body.model-panel #fit-model,body.model-panel #sensitivity-model,body.model-panel #sensitivity-section {display:none}
+body.model-panel #save-and-return {background:#294448;color:white}

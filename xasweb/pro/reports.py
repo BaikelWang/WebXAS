@@ -33,6 +33,22 @@ def _provenance(dataset):
     return 'not_declared'
 
 
+def _verified_snapshot(run):
+    spec = run.input_snapshot
+    snapshot=spec.model_dump(mode='json')
+    digest=hashlib.sha256(canonical(snapshot)).hexdigest()
+    if digest!=run.snapshot_sha256:
+        raise ProjectError('snapshot_integrity','运行输入快照哈希与记录不符。',run.id)
+    bindings={b.dataset_id:b for b in spec.model.bindings}
+    seen=set()
+    for dataset_result in run.result.datasets if run.result else ():
+        binding=bindings.get(dataset_result.dataset_id)
+        if binding is None or dataset_result.dataset_id in seen or binding.processing_revision_id!=dataset_result.processing_revision_id:
+            raise ProjectError('result_snapshot_mismatch','结果数组的数据集或处理版本与运行快照不符。',dataset_result.dataset_id)
+        seen.add(dataset_result.dataset_id)
+    return snapshot, digest
+
+
 def _basis(run):
     """Comparison basis excludes model paths/parameters deliberately."""
     spec=run.input_snapshot
@@ -80,6 +96,7 @@ def compare_runs(project,run_ids):
     reasons=[];differences={};bases={}
     summaries=[]
     for run in runs:
+        _verified_snapshot(run)
         result=run.result
         summaries.append({'run_id':run.id,'model_id':run.model_id,'task_state':run.task_state,
             'assessment':result.assessment if result else None,'converged':result.converged if result else False,
@@ -104,6 +121,8 @@ def compare_runs(project,run_ids):
     comparable=not reasons
     return {'comparability':comparable,'reference_run_id':first,'run_ids':list(run_ids),
         'runs':summaries,'differences':differences,'reasons':reasons,
+        'model_selection_evidence': {'statistics_domain': 'in_sample', 'held_out_prediction': 'not_evaluated',
+                                     'selected_run_id': None},
         'assessment':'review' if comparable else 'not_comparable','unique_structure':False,
         'conclusion':'同条件下可以审查失配、参数和稳定性；这些指标本身不足以确定唯一结构。' if comparable else '分析条件不同或结果不完整，不能直接按统计指标排名。',
         'comparison_basis_sha256':{rid:hashlib.sha256(canonical(value)).hexdigest() for rid,value in bases.items()}}
@@ -193,17 +212,7 @@ def build_report(store,project_id,run_id):
     if run.result is None:
         raise ProjectError('result_unavailable','此运行没有可导出的拟合结果。',run_id)
     spec=run.input_snapshot
-    snapshot=spec.model_dump(mode='json')
-    digest=hashlib.sha256(canonical(snapshot)).hexdigest()
-    if digest!=run.snapshot_sha256:
-        raise ProjectError('snapshot_integrity','运行输入快照哈希与记录不符。',run_id)
-    bindings={b.dataset_id:b for b in spec.model.bindings}
-    seen=set()
-    for dataset_result in run.result.datasets:
-        binding=bindings.get(dataset_result.dataset_id)
-        if binding is None or dataset_result.dataset_id in seen or binding.processing_revision_id!=dataset_result.processing_revision_id:
-            raise ProjectError('result_snapshot_mismatch','结果数组的数据集或处理版本与运行快照不符。',dataset_result.dataset_id)
-        seen.add(dataset_result.dataset_id)
+    snapshot, digest = _verified_snapshot(run)
     # Freeze the matching project archive before image rendering. An edit while
     # this capture is made produces a revision conflict, not mixed-version data.
     project_zip=store.export(project_id,expected_revision=project.revision)

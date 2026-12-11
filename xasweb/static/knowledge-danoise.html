@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>怎样读一组原位 XAS 时间序列？ · WebXAS</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/knowledge.css?v=iron1">
+<link rel="stylesheet" href="/static/platform.css?v=studio1">
+<link rel="stylesheet" href="/static/knowledge-iron-oxide.css?v=iron1">
+<link rel="stylesheet" href="/static/knowledge-danoise.css?v=danoise1">
+<script src="/static/knowledge-danoise.js?v=danoise1" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">跳至正文</a>
+<header class="platform-header"><div class="platform-bar">
+  <a class="platform-brand" href="/auto?view=home"><img src="/static/favicon.svg" width="30" height="30" alt="">WebXAS</a>
+  <nav class="platform-nav" aria-label="主导航"><a href="/auto?view=home">工作台首页</a><a href="/demos">示例</a><a href="/knowledge" aria-current="page">知识库</a><a href="/methods">算法原理</a></nav>
+  <a class="library-volume-jump" href="/knowledge#volume-directory">八卷目录</a>
+</div></header>
+<main class="shell danoise" id="main-content">
+  <section class="intro">
+    <p class="eyebrow"><a href="/knowledge">知识图书馆</a> <span aria-hidden="true">/</span> 原位与时间序列</p>
+    <h1>怎样读一组原位 XAS 时间序列？</h1>
+    <p>沿着 LiFePO₄ 电池的 65 帧 Fe K 边谱、作者状态指派和实测电位，核对每帧能对应到哪一段实验。</p>
+  </section>
+  <nav class="tabs" aria-label="专题阅读导航">
+    <a href="#read" data-tab="read" aria-current="page">阅读原文</a>
+    <a href="#spectra" data-tab="spectra">核对谱与时间</a>
+    <a href="#results" data-tab="results">复核结果与工作台</a>
+  </nav>
+  <p class="notice" id="data-status" role="status" hidden></p>
+  <button type="button" id="data-retry" hidden>重新读取数据</button>
+  <section id="read" class="pane" aria-label="阅读原文">
+    <div class="reading">
+      <article class="card paper">
+        <header class="paper-title">
+          <div><h2>Praetz 等 · JAAS</h2><p id="source-position">§3.1 · 图 2 · 期刊第 2451 页</p></div>
+          <a id="position-link" href="https://pure.au.dk/ws/portalfiles/portal/470117105/Operando_laboratory_XAS_on_battery_materials_using_the_DANOISE_cell_in_a_von_H_mos_spectrometer.pdf#page=5" target="_blank" rel="noopener">查看原文位置 ↗</a>
+        </header>
+        <div class="page-selector" aria-label="原文快速定位">
+          <button type="button" data-position="cycling" aria-pressed="false">循环条件</button>
+          <button type="button" data-position="instrument" aria-pressed="false">光谱采集</button>
+          <button type="button" data-position="figure" aria-pressed="true">图 2</button>
+          <button type="button" data-position="supplement" aria-pressed="false">补充图 S1</button>
+        </div>
+        <p class="position-summary" id="position-summary" aria-live="polite">核对充电段的代表谱、参考谱和电位曲线。作者共测得 36 帧合并谱，并报告了充电段的线性组合拟合。</p>
+        <figure>
+          <img class="case-cover" src="/api/knowledge/cases/danoise/assets/cover.png" width="2160" height="1350" alt="65 帧未归一化吸收谱在 Fe K 边附近的二维图。横轴为能量，纵轴为谱帧编号。">
+          <figcaption>WebXAS 依据 Zenodo 实测值重绘，展示作者发布的完整 65 帧在吸收边附近的信号。</figcaption>
+        </figure>
+      </article>
+      <aside class="notes">
+        <h2>阅读批注</h2>
+        <div class="note">
+          <button type="button" data-position="cycling" aria-pressed="false">§2.1.4 · 电化学条件</button>
+          <p>把恒流充放电和两段静置分开判读。全程电位和循环顺序见补充图 S1 与 Zenodo 电位日志。</p>
+        </div>
+        <div class="note">
+          <button type="button" data-position="instrument" aria-pressed="false">§2.2.1 · 实验室 XANES</button>
+          <p>von Hámos 色散光谱仪同时记录一个能带。论文在 §3.1 说明每条原始谱采集 300 s，并用 3× 合并得到名义 900 s 每帧。</p>
+        </div>
+        <div class="note">
+          <button type="button" data-position="figure" aria-pressed="true">§3.1 · 图 2 的数据范围</button>
+          <p>充电段共 36 帧，论文图 2 对比充电代表谱和参考谱。其余谱帧的状态取自作者归档的工作簿，完整电位和未归一化谱见图 S1、S9、S10。图 S9 列出 11 条放电谱，本专题按工作簿采用归档的第 45–57 帧（共 13 帧）。</p>
+        </div>
+        <a class="next" href="#spectra">核对实测谱和状态 →</a>
+        <p class="credit"><a href="https://doi.org/10.1039/D5JA00155B" target="_blank" rel="noopener">论文出版页 ↗</a> · <a href="https://doi.org/10.5281/zenodo.14922524" target="_blank" rel="noopener">Zenodo 数据记录 ↗</a></p>
+      </aside>
+    </div>
+  </section>
+  <section id="spectra" class="pane" aria-label="核对谱与时间" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>按帧核对吸收谱</h2>
+        <p>预览显示 7080–7230 eV 附近的未归一化吸收 μQ，完整数据范围为 6404.221–8286.221 eV。</p>
+        <div class="frame-selector">
+          <label for="frame-select">谱帧 <output id="frame-number" for="frame-select">01 / 65</output></label>
+          <input id="frame-select" type="range" min="1" max="65" value="1" step="1" disabled>
+          <div class="page-selector frames-jump" aria-label="跳至各段起始帧">
+            <button type="button" data-frame="1" aria-pressed="true" disabled>充电 01</button>
+            <button type="button" data-frame="37" aria-pressed="false" disabled>静置 37</button>
+            <button type="button" data-frame="45" aria-pressed="false" disabled>放电 45</button>
+            <button type="button" data-frame="58" aria-pressed="false" disabled>静置 58</button>
+          </div>
+        </div>
+        <p class="frame-description" id="frame-description" role="status">正在读取谱帧记录…</p>
+        <figure class="chart">
+          <canvas id="selected-spectrum" role="img" aria-label="当前选中帧的实测 Fe K 边吸收谱" width="720" height="285"></canvas>
+          <figcaption>当前帧（蓝色）与第 01 帧（灰色）。</figcaption>
+        </figure>
+        <h3>电化学仪器的实测电位</h3>
+        <figure class="chart">
+          <canvas id="potential" role="img" aria-label="实测电位随电化学仪器日志时间变化的曲线，竖线为状态切换处" width="720" height="285"></canvas>
+          <figcaption>预览保留每 30 s 的记录和各段交界点。竖虚线对应电位日志的状态切换。</figcaption>
+        </figure>
+        <a class="next" href="#results">查看复核结果与工作台入口 →</a>
+      </article>
+      <aside class="notes">
+        <h2>作者给出的状态与时间</h2>
+        <div class="stage-wrap">
+          <table>
+            <caption>作者状态表与仪器日志一致的段末时间</caption>
+            <thead><tr><th scope="col">状态</th><th scope="col">谱帧</th><th scope="col">段末（s）</th></tr></thead>
+            <tbody id="stage-rows">
+              <tr><th scope="row">充电</th><td>01–36</td><td>31981</td></tr>
+              <tr><th scope="row">静置一</th><td>37–44</td><td>39181</td></tr>
+              <tr><th scope="row">放电</th><td>45–57</td><td>50866</td></tr>
+              <tr><th scope="row">静置二</th><td>58–65</td><td>58067</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>第 i 帧的名义中心时间为 900 × (i − 0.5) s。原始记录没有逐帧时间戳和光谱与电化学仪器的同步记录，段末时刻也与名义帧界不同。</p>
+        <p>归档同时提供 194 条未合并谱。逐帧合并所用的原始扫描编号未公开，直接依序每三条合成无法完整复现原作者的 65 帧。</p>
+        <h2>下载数据</h2>
+        <ul class="links">
+          <li><a href="/api/knowledge/cases/danoise/assets/lfp-fe-k-binned.csv" download>65 帧实测谱 CSV</a></li>
+          <li><a href="/api/knowledge/cases/danoise/assets/frames.json" download>逐帧状态与时间口径 JSON</a></li>
+          <li><a href="/api/knowledge/cases/danoise/assets/potential.csv" download>58,068 条实测电位 CSV</a></li>
+          <li><a href="https://zenodo.org/records/14922524/files/data.zip" target="_blank" rel="noopener">作者原始归档（含状态工作簿）↗</a></li>
+        </ul>
+        <p class="credit">原始数据由 Praetz、Johansen、Schlesiger 和 Kober 发布。本页改动包括更换分隔符、命名谱列、提取电位字段和按能区重绘。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0 ↗</a></p>
+      </aside>
+    </div>
+  </section>
+  <section id="results" class="pane" aria-label="复核结果与工作台" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>从 65 帧实测谱开始复核</h2>
+        <p>工作台使用已发表的 65 帧 Fe K 边谱，保留作者的四段状态指派。第 49 帧在 8286.221 eV 处缺一项吸收值，其他帧共有 1,882 个能量点。下载用的宽表保留缺失标记，工作台输入省去这个缺失点。</p>
+        <p>逐帧检查处理状态和失败原因，再查看全程趋势。保持原能标和信号口径，核对异常帧和时间轴定义后再解释谱形变化。</p>
+        <button class="danoise-action" type="button" id="workbench" disabled>用 65 帧实测谱打开工作台 →</button>
+        <p class="notice" id="launch-status" role="status"></p>
+        <h3>归档复算的近边结果</h3>
+        <p>65 帧均完成近边归一化。用于图件共同显示的能量范围为 6404.221–8285.221 eV。全程提取的归一化边位落在 7124.221–7129.221 eV。</p>
+        <div class="stage-wrap">
+          <table>
+            <caption>原文件能标上的归一化边位</caption>
+            <thead><tr><th scope="col">帧</th><th scope="col">作者状态</th><th scope="col">边位 (eV)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">01</th><td>充电</td><td>7124.221</td></tr>
+              <tr><th scope="row">36</th><td>充电</td><td>7129.221</td></tr>
+              <tr><th scope="row">45</th><td>放电</td><td>7129.221</td></tr>
+              <tr><th scope="row">57</th><td>放电</td><td>7126.221</td></tr>
+              <tr><th scope="row">65</th><td>静置二</td><td>7126.221</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>边位由 Larch 在 Fe K 边附近搜索得到，用于归一化。表中沿用数据能量网格的小数位，边区网格约为 1 eV。当前比较使用原文件能标，绝对校准需同测参考标准。</p>
+        <div class="result-links"><a href="#spectra">返回实测谱</a><a href="#read">返回原文批注</a></div>
+      </article>
+      <aside class="notes">
+        <h2>既有拟合对照</h2>
+        <p>既有 WebXAS 复算用测得的 LiFePO₄ 参考边位 7119.041 eV 固定共同绝对能窗（相对边位 −24 至 +250 eV），保留原始能标，并用公开的 LiFePO₄、FePO₄ 参考谱做非负且系数和为 1 的拟合。这一配置下，两个端点的拟合系数均未复现论文。</p>
+        <div class="stage-wrap">
+          <table>
+            <caption>仅比较各自设置下的端元谱系数</caption>
+            <thead><tr><th scope="col">谱帧与端元</th><th scope="col">论文</th><th scope="col">WebXAS</th></tr></thead>
+            <tbody><tr><th scope="row">01 · LiFePO₄</th><td>100% ± 1%</td><td>6.50%</td></tr><tr><th scope="row">36 · FePO₄</th><td>83% ± 1%</td><td>100%</td></tr></tbody>
+          </table>
+        </div>
+        <p>作者所用绝对 E₀、归一化参数与拟合约束未核实。需要核对参考能标与处理条件，才能判断端元系数的化学含义。</p>
+        <a class="next" href="/knowledge?entry=guide-G17">查看原位序列操作指南 →</a>
+      </aside>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -37,10 +37,47 @@ from .pro.jobs import JobError
 from .pro.parameters import ParameterGraphError
 from .pro.auto_api import router as auto_router
 from .knowledge_api import router as knowledge_router
+from .xas_library import router as xas_library_router
+from .knowledge_cases import router as knowledge_case_router
+from .knowledge_danoise import router as danoise_case_router
+from .knowledge_iron_blind import router as iron_blind_router
+from .knowledge_exafs_znse import router as exafs_znse_router
+from .knowledge_iron_blind2 import router as iron_blind2_router
+from .knowledge_iron_scored import router as iron_scored_router
+from .knowledge_iron_reference import router as iron_reference_router
+from .knowledge_iron_ore import router as iron_ore_router
+from .knowledge_iron_tailings import router as iron_tailings_router
+from .demo_api import router as demo_router
+from .demo_starter import router as starter_router
+from .demo_exercises import router as demo_exercise_router
+from .demo_replay import router as demo_replay_router
+from .demo_raw import router as demo_raw_router
 app.include_router(pro_router)
 app.include_router(job_router)
+from .pro.recommend_api import router as recommend_router
+app.include_router(recommend_router)
 app.include_router(auto_router)
 app.include_router(knowledge_router)
+app.include_router(xas_library_router)
+case_dir = Path(__file__).with_name("knowledge") / "cases"
+for case_name, marker, case_router in (
+    ("iron-oxide", "manifest.json", knowledge_case_router),
+    ("danoise", "manifest.json", danoise_case_router),
+    ("iron-blind", "comparison.json", iron_blind_router),
+    ("exafs-znse", "manifest.json", exafs_znse_router),
+    ("iron-blind2", "comparison.json", iron_blind2_router),
+    ("iron-scored", "comparison.json", iron_scored_router),
+    ("iron-reference-library", "manifest.json", iron_reference_router),
+    ("iron-ore-holdout", "case.json", iron_ore_router),
+    ("iron-tailings", "case.json", iron_tailings_router),
+):
+    if (case_dir / case_name / marker).is_file():
+        app.include_router(case_router)
+app.include_router(demo_router)
+app.include_router(starter_router)
+app.include_router(demo_exercise_router)
+app.include_router(demo_replay_router)
+app.include_router(demo_raw_router)
 app.add_exception_handler(ProjectError, project_exception_handler)
 
 
@@ -86,10 +123,39 @@ def automatic_index():
     return FileResponse(static / 'auto.html')
 
 
+@app.get('/demos')
+def demo_index():
+    return FileResponse(static / 'demos.html')
+
+
 @app.get('/methods')
 def method_index():
     return FileResponse(static / 'methods.html')
 
+
+@app.get('/knowledge/cases/iron-oxide')
+def knowledge_iron_oxide():
+    return FileResponse(static / 'knowledge-iron-oxide.html')
+
+
+@app.get('/knowledge/cases/danoise')
+def knowledge_danoise():
+    return FileResponse(static / 'knowledge-danoise.html')
+
+
+@app.get('/knowledge/cases/exafs-znse')
+def knowledge_exafs_znse():
+    return FileResponse(static / 'knowledge-exafs-znse.html')
+
+
+@app.get("/database")
+def database_index():
+    return FileResponse(static / "xas-library.html")
+
+
+@app.get('/knowledge/guided-parameters')
+def guided_parameter_manual():
+    return FileResponse(static / 'guided-parameters.html')
 
 @app.get('/knowledge')
 def knowledge_index():

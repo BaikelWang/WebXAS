@@ -17,7 +17,11 @@ async function request(path,options={}){const response=await fetch(path,options)
 const json=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 const url=tail=>`/api/pro/projects/${state.project.id}${tail}`;
 const activeDataset=()=>state.project?.datasets.find(d=>d.id===state.datasetId);
-const latestProcessing=id=>state.project?.processing.filter(p=>p.dataset_id===id).at(-1);
+const latestProcessing=id=>{
+  const p=state.project;
+  const options=(p?.processing||[]).filter(pp=>pp.dataset_id===id&&!pp.metadata?.automation_sensitivity);
+  return options.find(pp=>pp.id===p?.metadata?.active_processing_ids?.[id]) || options.at(-1);
+};
 const option=(value,label,current)=>`<option value="${esc(value)}"${value===current?' selected':''}>${esc(label)}</option>`;
 function guarded(fn){return async event=>{
  event?.preventDefault();
@@ -27,16 +31,33 @@ function guarded(fn){return async event=>{
  clearError();available();
  try{await fn(event);}catch(error){fail(error);}finally{if(exclusive)state.uiBusy=false;available();}
 };}
+function updateProjectReturn(){
+ if(!state.project)return;
+ const target=new URL('/auto',location.origin);
+ target.searchParams.set('project',state.project.id);
+ if(document.body.dataset.proStage==='model-section'){
+   target.searchParams.set('edit','model');
+   if(state.project.models.some(m=>m.id===state.model?.id))target.searchParams.set('model',state.model.id);
+ }
+ for(const link of document.querySelectorAll('[data-project-return]'))link.href=target.pathname+target.search;
+}
 function available(){
+ updateProjectReturn();
  document.body.classList.toggle('has-project',Boolean(state.project));document.body.classList.toggle('has-model',Boolean(state.model));
  const yes=!!state.project,busy=!!state.job||!!state.uiBusy;
+ const empty=yes && !state.project.datasets.length && !state.project.structures.length &&
+   !state.project.paths.length && !state.project.models.length && !state.project.runs.length;
+ $('project-empty').hidden=!empty || state.startFromPath;
+ $('editor-workspace').hidden=!yes || (empty && !state.startFromPath);
+ $('import-first-spectrum').disabled=busy || !empty;
+ $('start-from-path').disabled=busy || !empty;
  for(const id of ['export-project','refresh-project'])$(id).disabled=!yes||busy;
  for(const id of ['upload-spectra','import-path','import-structure'])$(id).disabled=!yes||busy;
  for(const id of ['create-project','open-project','open-file','open-demo'])$(id).disabled=busy;
  for(const id of ['save-metadata','process-data','save-calibration'])$(id).disabled=!activeDataset()||busy;
  $('generate-paths').disabled=!yes||!state.project.structures.length||busy;
  $('build-model').disabled=!yes||!state.project.paths.length||busy;
- for(const id of ['add-parameter','validate-model','save-model','apply-windows'])$(id).disabled=!state.model||busy;
+ for(const id of ['add-parameter','validate-model','save-model','save-and-return','apply-windows'])$(id).disabled=!state.model||busy;
  $('fit-model').disabled=!state.model||state.dirty||state.modelValidation?.fit_allowed===false||busy;
  $('sensitivity-model').disabled=!state.model||state.dirty||state.modelValidation?.fit_allowed===false||busy;
  $('export-report').disabled=!state.run||busy;
@@ -44,11 +65,35 @@ function available(){
  for(const element of document.querySelectorAll('#metadata-form input,#metadata-form select,#processing-form input,#processing-form select,#calibration-form input,#calibration-form select,[data-param] input,[data-param] select,[data-binding] input,[data-dataset-binding] input,[data-dataset-binding] select,[data-dataset],[data-joint],[data-path]'))element.disabled=busy;
  for(const id of ['model-select','run-select','result-dataset','contribution-path'])$(id).disabled=busy;
 }
-function setProject(project){if(state.project?.id!==project.id){setProStage(location.hash.slice(1));state.fitRenderGeneration=(state.fitRenderGeneration||0)+1;state.run=null;state.model=null;state.dirty=false;state.arrayCache.clear();for(const id of ['parameter-table','binding-table','dataset-bindings-table','processing-plots','fit-plots','estimate-table','correlation-table','result-metrics','result-warnings'])$(id).innerHTML='';$('model-json').value='';$('draft-state').textContent='尚无模型草稿';$('result-state').textContent='尚无运行';$('result-context').textContent=project.metadata?.not_experimental_data?'当前是同引擎合成演示，仅验证软件集成，不代表实验精度。':'每次运行保留提交时的模型快照。';}state.project=project;$('auto-return').href='/auto?project='+encodeURIComponent(project.id);localStorage.setItem('webxas-pro-project',project.id);$('project-title').textContent=project.title;$('project-id').value=project.id;$('revision').textContent=`版本 ${project.revision}`;$('project-info').textContent=`${project.datasets.length} 条数据 · ${project.paths.length} 条路径`;
+function setProject(project){
+ const changed=state.project?.id!==project.id;
+ if(changed){
+   state.startFromPath=false;
+   $('project-actions').open=false;
+   const editorUrl=new URL(location.href);
+   if(editorUrl.searchParams.get('project')!==project.id)editorUrl.searchParams.delete('model');
+   editorUrl.searchParams.set('project',project.id);
+   history.replaceState(history.state,'',editorUrl);
+   $('model-link-note').hidden=true;
+   setProStage(location.hash.slice(1));
+   state.fitRenderGeneration=(state.fitRenderGeneration||0)+1;state.run=null;state.model=null;state.dirty=false;state.arrayCache.clear();for(const id of ['parameter-table','binding-table','dataset-bindings-table','processing-plots','fit-plots','estimate-table','correlation-table','result-metrics','result-warnings'])$(id).innerHTML='';$('model-json').value='';$('draft-state').textContent='尚无模型草稿';$('result-state').textContent='尚无运行';$('result-context').textContent=project.metadata?.not_experimental_data?'当前是同引擎合成演示，仅验证软件集成，不代表实验精度。':'每次运行保留提交时的模型快照。';}state.project=project;localStorage.setItem('webxas-pro-project',project.id);$('project-title').textContent=project.title;$('project-id').value=project.id;$('revision').textContent=`版本 ${project.revision}`;$('project-info').textContent=`${project.datasets.length} 条数据 · ${project.paths.length} 条路径`;
 if(!project.datasets.some(d=>d.id===state.datasetId))state.datasetId=project.datasets[0]?.id||null;
 state.selected=new Set([...state.selected].filter(id=>project.datasets.some(d=>d.id===id)));if(!state.selected.size&&state.datasetId)state.selected.add(state.datasetId);
 state.paths=new Set([...state.paths].filter(id=>project.paths.some(p=>p.id===id)));if(!state.paths.size)for(const p of project.paths)state.paths.add(p.id);
-renderDatasets();renderCalibrationControls();renderMetadata();renderPaths();renderHistory();renderSensitivity();$('structure-select').innerHTML='<option value="">选择结构</option>'+project.structures.map(s=>option(s.id,s.id,s.id)).join('');available();}
+renderDatasets();renderCalibrationControls();renderMetadata();renderPaths();renderHistory();renderSensitivity();$('structure-select').innerHTML='<option value="">选择结构</option>'+project.structures.map(s=>option(s.id,s.id,s.id)).join('');
+ if(changed && location.hash==='#model-section'){
+   const requested=new URL(location.href).searchParams.get('model');
+   const model=requested===null ? project.models.at(-1) : project.models.find(m=>m.id===requested);
+   if(model){
+     loadModel(model,true);
+     $('model-select').value=model.id;
+   }else if(requested!==null){
+     $('model-link-note').textContent='当前工程找不到链接指定的模型。请从已有模型中选择，或建立模型草稿。';
+     $('model-link-note').hidden=false;
+   }
+ }
+ available();
+}
 function renderDatasets(){$('dataset-list').innerHTML=state.project.datasets.map(d=>`<div class="dataset-row ${d.id===state.datasetId?'active':''}"><input type="checkbox" aria-label="联合选择 ${esc(d.filename)}" data-joint="${d.id}" ${state.selected.has(d.id)?'checked':''}><button data-dataset="${d.id}">${esc(d.filename)}<span class="dataset-state">${esc(d.element||'待声明')} ${esc(d.edge||'')} · ${latestProcessing(d.id)?'已有处理版本':'未处理'}</span></button></div>`).join('')||'<p class="empty">导入第一份光谱</p>';
 $('dataset-list').querySelectorAll('[data-dataset]').forEach(button=>button.onclick=guarded(async()=>{state.datasetId=button.dataset.dataset;renderDatasets();renderMetadata();available();await renderProcessing();}));
 $('dataset-list').querySelectorAll('[data-joint]').forEach(box=>box.onchange=()=>{box.checked?state.selected.add(box.dataset.joint):state.selected.delete(box.dataset.joint);if(state.model)markDirty('数据选择已变，请重建或检查模型。');});
@@ -58,7 +103,15 @@ $('data-kind').value=d.kind==='chi'?'chi':'mu';$('data-element').value=d.element
 function renderPaths(){const paths=state.project.paths;$('path-list').innerHTML=paths.length?`<table><thead><tr><th>使用</th><th>路径</th><th>元素与边</th><th>类型</th><th>有效半程长 / Å</th><th>简并度</th></tr></thead><tbody>${paths.map(p=>`<tr><td><input type="checkbox" data-path="${p.id}" ${state.paths.has(p.id)?'checked':''} aria-label="选择路径 ${esc(p.id)}"></td><td>${esc(p.id)}<small>${esc(p.absorber_site)}</small></td><td>${esc(p.absorber_element)} ${esc(p.edge)}</td><td>${p.nleg===2?'单散射':`多重散射 (${p.nleg} legs)`}</td><td>${p.reff.toFixed(4)}</td><td>${p.degen}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">工程尚无 FEFF 路径</p>';$('path-list').querySelectorAll('[data-path]').forEach(box=>box.onchange=()=>{box.checked?state.paths.add(box.dataset.path):state.paths.delete(box.dataset.path);});}
 function renderHistory(){const previous=$('model-select').value;$('model-select').innerHTML='<option value="">选择模型</option>'+state.project.models.map(m=>option(m.id,m.title||m.id,previous)).join('');const selected=state.run?.id;$('run-select').innerHTML='<option value="">选择历史运行</option>'+state.project.runs.filter(r=>r.result).map(r=>option(r.id,`${r.id} · ${r.result.assessment}`,selected)).join('');}
 function markDirty(reason='模型草稿已修改，保存后运行。'){state.dirty=true;state.modelValidation=null;$('draft-state').textContent='未保存的模型草稿';$('result-context').textContent=reason+' 已有图表仍属于原运行。';available();}
-function loadModel(model,saved=true){setProStage('model-section');state.model=structuredClone(model);state.modelValidation=null;state.dirty=!saved;state.selected=new Set(model.bindings.map(b=>b.dataset_id));state.paths=new Set(model.bindings.flatMap(b=>b.paths.map(p=>p.path_id)));renderDatasets();renderPaths();$('model-title').value=model.title;const t=model.bindings[0]?.transform;if(t)for(const key of ['kmin','kmax','rmin','rmax','kweight'])$('fit-'+key).value=t[key];renderModel();$('draft-state').textContent=saved?'已保存模型':'未保存的模型草稿';available();}
+function loadModel(model,saved=true){
+ setProStage('model-section');
+ const editorUrl=new URL(location.href);
+ editorUrl.hash='model-section';
+ if(saved)editorUrl.searchParams.set('model',model.id);
+ else editorUrl.searchParams.delete('model');
+ history.replaceState(history.state,'',editorUrl);
+ $('model-link-note').hidden=true;
+ state.model=structuredClone(model);state.modelValidation=null;state.dirty=!saved;state.selected=new Set(model.bindings.map(b=>b.dataset_id));state.paths=new Set(model.bindings.flatMap(b=>b.paths.map(p=>p.path_id)));renderDatasets();renderPaths();$('model-title').value=model.title;const t=model.bindings[0]?.transform;if(t)for(const key of ['kmin','kmax','rmin','rmax','kweight'])$('fit-'+key).value=t[key];renderModel();$('draft-state').textContent=saved?'已保存模型':'未保存的模型草稿';available();}
 function renderModel(){const m=state.model;if(!m)return;
 $('dataset-bindings-table').innerHTML=`<table><thead><tr><th>数据集</th><th>k min</th><th>k max</th><th>R min</th><th>R max</th><th>k 权重</th><th>噪声方式</th><th>噪声 σ</th></tr></thead><tbody>${m.bindings.map((b,i)=>`<tr data-dataset-binding="${i}"><td>${esc(state.project.datasets.find(d=>d.id===b.dataset_id)?.filename||b.dataset_id)}</td>${['kmin','kmax','rmin','rmax','kweight'].map(key=>`<td><input type="number" step="any" data-transform="${key}" value="${b.transform[key]}"></td>`).join('')}<td><select data-noise="source">${['unknown','engine_estimate','explicit_scalar','explicit_array'].map(key=>option(key,{unknown:'未声明',engine_estimate:'引擎估计',explicit_scalar:'显式标量',explicit_array:'已保存数组'}[key],b.noise.source)).join('')}</select></td><td><input type="number" step="any" data-noise="value" value="${b.noise.value??''}"></td></tr>`).join('')}</tbody></table>`;
 const owners=[...m.bindings.map(b=>[b.dataset_id,state.project.datasets.find(d=>d.id===b.dataset_id)?.filename||b.dataset_id]),...m.bindings.flatMap(b=>b.paths.map(p=>[p.id,p.id]))];
@@ -105,7 +158,15 @@ $('open-project').onclick=guarded(async()=>{state.model=null;state.run=null;setP
 $('refresh-project').onclick=guarded(async()=>{setProject(await request(url('')));await renderProcessing();status('工程已刷新。');});
 $('open-file').onclick=()=>$('project-file').click();$('project-file').onchange=guarded(async()=>{const file=$('project-file').files[0];if(!file)return;const form=new FormData();form.append('file',file);state.model=null;state.run=null;setProject(await request('/api/pro/projects/import',{method:'POST',body:form}));await renderProcessing();status('工程文件已导入；请核对迁移说明。');$('project-file').value='';});
 $('export-project').onclick=guarded(async()=>{await download(await fetch(url('/export?expected_revision='+state.project.revision),{method:'POST'}),'webxas-project.zip');status('工程已导出。');});
-$('upload-spectra').onclick=()=>$('spectra-file').click();$('spectra-file').onchange=guarded(async()=>{for(const file of $('spectra-file').files){const form=new FormData();form.append('file',file);setProject(await request(url('/datasets?expected_revision='+state.project.revision),{method:'POST',body:form}));}state.datasetId=state.project.datasets.at(-1)?.id;renderMetadata();renderDatasets();available();status('光谱已导入，请确认数据声明。');$('spectra-file').value='';});
+$('import-first-spectrum').onclick=()=>$('spectra-file').click();
+$('start-from-path').onclick=()=>{
+ state.startFromPath=true;
+ setProStage('model-section');
+ location.hash='model-section';
+ available();
+ $('import-path').focus();
+};
+$('upload-spectra').onclick=()=>$('spectra-file').click();$('spectra-file').onchange=guarded(async()=>{for(const file of $('spectra-file').files){const form=new FormData();form.append('file',file);setProject(await request(url('/datasets?expected_revision='+state.project.revision),{method:'POST',body:form}));}state.datasetId=state.project.datasets.at(-1)?.id;setProStage('data-section');location.hash='data-section';renderMetadata();renderDatasets();available();status('光谱已导入，请确认数据声明。');$('spectra-file').value='';});
 $('metadata-form').onsubmit=guarded(async()=>{const d=structuredClone(activeDataset());d.kind=$('data-kind').value;d.element=$('data-element').value.trim()||null;d.edge=$('data-edge').value;d.sample_id=$('sample-id').value.trim()||null;d.conditions=$('conditions').value.trim()?JSON.parse($('conditions').value):{};for(const key of ['energy','signal','reference'])d.mapping[key]=Number($('map-'+key).value)-1;d.mapping.mode=$('map-mode').value;d.mapping.energy_unit=$('energy-unit').value;if(d.kind==='chi'&&!$('input-kweight-confirmed').checked)throw new Error('请确认输入 χ(k) 的 k 权重后保存声明。');d.metadata={...d.metadata,input_kweight:Number($('input-kweight').value),input_kweight_confirmed:d.kind==='chi'&&$('input-kweight-confirmed').checked};setProject(await request(url('/datasets/'+d.id),json('PATCH',{expected_revision:state.project.revision,dataset:d})));if(state.model)markDirty('数据声明已改变，请重新处理并更新模型。');status('数据声明已保存。');});
 $('processing-form').onsubmit=guarded(async()=>{
  const parameters={};
@@ -131,7 +192,22 @@ $('import-path').onclick=()=>$('path-file').click();$('path-file').onchange=guar
 $('build-model').onclick=guarded(async()=>buildModel());
 $('add-parameter').onclick=guarded(async()=>{readModel();state.model.parameters.nodes.push({id:'p_'+state.model.parameters.nodes.length,label:'',unit:'1',scope:'global',owner_id:null,kind:'fixed',value:1,minimum:null,maximum:null,expression:null,physical_basis:''});renderModel();markDirty();});
 $('validate-model').onclick=guarded(async()=>{const result=await request(url('/models/validate'),json('POST',{expected_revision:state.project.revision,model:readModel()}));state.modelValidation=result;$('validation-output').hidden=false;$('validation-output').textContent=(result.fit_allowed===false?'模型结构有效，但拟合条件不满足。':'模型有效，可进入拟合。')+`\n${result.free_ids.length} 个自由变量\n`+(result.diagnostics||[]).map(d=>`[${d.severity}] ${d.message||d.code}`).join('\n');status(result.fit_allowed===false?'请先处理模型中的不可辨识或约束问题。':'模型检查通过。');available();});
-$('save-model').onclick=guarded(async()=>{const model=structuredClone(readModel()),checked=state.modelValidation;model.id=uid('model');model.revision=(state.model.revision||0)+1;setProject(await request(url('/models'),json('POST',{expected_revision:state.project.revision,model})));loadModel(model,true);state.modelValidation=checked;$('model-select').value=model.id;available();status('新模型版本已保存。');});
+async function saveModelVersion(){
+ const model=structuredClone(readModel()),checked=state.modelValidation;
+ model.id=uid('model');
+ model.revision=(state.model.revision||0)+1;
+ setProject(await request(url('/models'),json('POST',{expected_revision:state.project.revision,model})));
+ loadModel(model,true);
+ state.modelValidation=checked;
+ $('model-select').value=model.id;
+ available();
+ status('新模型版本已保存。');
+}
+$('save-model').onclick=guarded(saveModelVersion);
+$('save-and-return').onclick=guarded(async()=>{
+ if(state.dirty)await saveModelVersion();
+ returnFromModelEditor();
+});
 $('fit-model').onclick=guarded(async()=>{if(state.dirty)throw new Error('先保存当前模型草稿。');const modelId=state.model.id;const job=await request(url('/fits'),json('POST',{expected_revision:state.project.revision,model_id:modelId,max_evaluations:Number($('max-evaluations').value),timeout_seconds:300.0}));await runJob(job);const run=state.project.runs.at(-1);if(run)await showRun(run);});
 $('model-select').onchange=guarded(async()=>{const model=state.project.models.find(m=>m.id===$('model-select').value);if(model)loadModel(model,true);});
 $('run-select').onchange=guarded(async()=>{const run=state.project.runs.find(r=>r.id===$('run-select').value);if(run)await showRun(run);});
@@ -148,7 +224,17 @@ $('export-report').onclick=guarded(async()=>{await download(await fetch(url('/re
 $('compare-models').onclick=guarded(async()=>{const runs=state.project.runs.filter(r=>r.result).slice(-2);const result=await request(url('/compare'),json('POST',{run_ids:runs.map(r=>r.id)}));renderComparison(result);});
 const previous=localStorage.getItem('webxas-pro-project');if(previous)$('project-id').value=previous;
 const linkedProject=new URLSearchParams(location.search).get('project');
-if(linkedProject)guarded(async()=>{setProject(await request('/api/pro/projects/'+encodeURIComponent(linkedProject)));status('已从自动工作台打开同一工程。');})();
+if(linkedProject)guarded(async()=>{
+ setProject(await request('/api/pro/projects/'+encodeURIComponent(linkedProject)));
+ if(location.hash==='#model-section' && !$('editor-workspace').hidden){
+   const heading=$('model-heading');
+   if(!$('model-link-note').hidden)heading.closest('.section-head').after($('model-link-note'));
+   requestAnimationFrame(()=>{
+     heading.focus({preventScroll:true});
+     heading.scrollIntoView({block:'start'});
+   });
+ }
+})();
 available();
 
 function renderCalibrationControls(){
@@ -192,6 +278,7 @@ function setProStage(id) {
  const valid=['data-section','model-section','result-section'];
  const target=valid.includes(id)?id:valid[0];
  document.body.dataset.proStage=target;
+ updateProjectReturn();
  for(const link of document.querySelectorAll('.steps a')) {
    if(link.hash==='#'+target)link.setAttribute('aria-current','step');
    else link.removeAttribute('aria-current');

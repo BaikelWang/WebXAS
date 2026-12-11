@@ -1,0 +1,119 @@
+* {box-sizing: border-box}
+html {color-scheme: light}
+body {
+  margin: 0;
+  background: #f7f7f3;
+  color: #22272e;
+  font: 15px/1.6 "Instrument Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+button, select {font: inherit; color: inherit}
+button {cursor: pointer}
+button:disabled {cursor: wait; opacity: .6}
+a {color: #365c89; text-underline-offset: 3px}
+:is(a, button, select, summary):focus-visible {outline: 2px solid #4974a8; outline-offset: 3px}
+[hidden] {display: none !important}
+main {max-width: 1440px; margin: auto; padding: 0 clamp(18px, 4vw, 64px) 40px}
+.heading {margin: 32px 0 20px}
+.heading h1, .detail-title h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -.035em;
+}
+.heading p, .detail-title p {margin: 6px 0 0; color: #5e6774}
+#filters, .actions, .file-links {display: flex; flex-wrap: wrap; align-items: center; gap: 8px}
+#filters {margin-bottom: 18px}
+#filters button {
+  background: white;
+  border: 1px solid #dce0e5;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: #495361;
+  font-size: 14px;
+}
+#filters button:hover {border-color: #8f9dac}
+#filters button[aria-pressed=true] {color: #34577d; border-color: #b6c9df; background: #eaf0f8; font-weight: 600}
+#shelf {display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 28px}
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: white;
+  color: inherit;
+  border: 1px solid #dedfda;
+  border-radius: 9px;
+  text-decoration: none;
+  overflow: hidden;
+}
+.demo-card:hover, .exercise-link:hover {border-color: #a2b3c8; background: #fbfcfe}
+.art {display: grid; place-items: center; min-width: 0; padding: 8px; background: white; border-bottom: 1px solid #e8eaee}
+.art img {display: block; width: 100%; height: clamp(155px, 13vw, 195px); object-fit: contain}
+.card-text {padding: 15px 16px 17px}
+.kind {color: #5d6775; font-size: 12px; margin: 0 0 4px}
+.demo-card h2 {margin: 0 0 4px; font-size: 18px; font-weight: 650; line-height: 1.4}
+.sample {margin: 0; color: #636c78; font-size: 13px}
+.read {font-size: 13px; display: inline-block; margin-top: 8px; color: #365c89; font-weight: 600}
+.exercise-index {margin: 0 0 20px}
+.exercise-index h2, .sources h2 {margin: 0 0 12px; font-size: 20px; font-weight: 650}
+.exercise-grid {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px}
+.exercise-link {display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: white; border: 1px solid #dedfda; border-radius: 7px; text-decoration: none; color: inherit}
+.exercise-link strong {font-size: 14px; font-weight: 550}
+.exercise-link span {color: #697788}
+.back {display: inline-block; margin: 23px 0 10px; text-decoration: none; font-size: 14px}
+.back:hover {text-decoration: underline}
+.detail-title {margin: 0 0 22px}
+.reader {display: grid; grid-template-columns: minmax(0,1.35fr) minmax(290px,.85fr); align-items: start; gap: 18px}
+.plot, .notes, .guide, .sources, .exercise-art {min-width: 0; background: white; border: 1px solid #dedfda; border-radius: 9px}
+.plot, .exercise-art {margin: 0; overflow: hidden}
+.selectbar {padding: 12px 18px; border-bottom: 1px solid #e4e7eb}
+.selectbar label {display: block; color: #55616f; font-size: 13px}
+.selectbar select {display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 5px 8px; background: white; border: 1px solid #ccd3db; border-radius: 5px}
+.plot img {display: block; width: 100%; aspect-ratio: 1.65; object-fit: contain; min-height: 130px}
+.exercise-art img {display: block; width: 100%; max-height: 420px; object-fit: contain}
+.file-links {gap: 8px 18px; padding: 11px 18px; border-top: 1px solid #e4e7eb}
+.file-links a, .sources a {font-size: 14px}
+.notes, .guide, .sources {padding: 18px 20px}
+.notes h2, .guide h2 {margin: 0 0 9px; font-size: 17px}
+.notes p {margin: 0 0 12px}
+.notes .scope, .scope {font-size: 14px; color: #5e6874}
+.scope small {font-size: inherit}
+.notes hr {border: 0; border-top: 1px solid #e1e5ea; margin: 16px 0}
+.primary, .secondary {border: 1px solid #292d34; background: #292d34; color: white; border-radius: 6px; padding: 8px 13px; font-size: 14px; font-weight: 600}
+.secondary {border-color: #cdd3da; background: white; color: #323c49}
+.primary:hover {background: #161a21}
+.secondary:hover {background: #f1f4f8}
+.guide, .sources, .reader + .notes {margin-top: 16px}
+.guide ol, .notes ol {margin: 5px 0 8px; padding-left: 22px}
+.guide p {margin: 8px 0}
+.sources summary, .result-log summary {cursor: pointer; font-weight: 600}
+.sources ul {margin: 10px 0 2px; padding-left: 21px}
+.sources .file-links {padding-left: 0}
+.result-log {margin-top: 10px}
+.result-log a {display: inline-block; margin-top: 4px}
+.result-log details {margin: 7px 0; color: #546171; font-size: 13px}
+.result-log p {margin: 3px 0}
+#load-state {color: #596678}
+.result-log:empty, #load-state:empty {display: none}
+@media (max-width: 1150px) {
+  #shelf {grid-template-columns: repeat(3, minmax(0,1fr))}
+}
+@media (max-width: 850px) {
+  #shelf {grid-template-columns: repeat(2, minmax(0,1fr))}
+  .reader {grid-template-columns: minmax(0,1fr) minmax(245px,.85fr)}
+}
+@media (max-width: 650px) {
+  main {padding-inline: 16px}
+  .heading {margin: 22px 0 13px}
+  #filters {gap: 6px; margin-bottom: 14px}
+  #filters button {font-size: 13px; padding: 5px 9px}
+  #shelf, .reader, .exercise-grid {grid-template-columns: minmax(0,1fr); gap: 10px}
+  .demo-card {display: grid; grid-template-columns: minmax(105px,34%) minmax(0,1fr); align-items: center}
+  .art {border: 0; padding: 4px}
+  .art img {height: 105px}
+  .card-text {padding: 12px 12px 12px 7px}
+  .demo-card h2 {font-size: 16px}
+  .read {margin-top: 4px}
+  .notes, .guide, .sources {padding: 15px}
+  .exercise-art img {max-height: 260px}
+  .back {margin: 16px 0 9px}
+}

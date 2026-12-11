@@ -1,0 +1,5 @@
+{
+  "guide-G10": ["铁箔参考", "参考箔校准", "扫描对齐", "iron foil", "energy drift"],
+  "guide-G11": ["背景敏感性", "拟合窗口", "R 空间拟合范围", "fit window"],
+  "guide-G24": ["科研图源数据", "运行快照", "可复算科研绘图", "figure source data", "analysis snapshot"]
+}

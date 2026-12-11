@@ -20,7 +20,7 @@ from .contracts import ModelRevision, PathAsset
 
 Dim = tuple[Fraction, Fraction, Fraction]
 ZERO: Dim = (Fraction(0), Fraction(0), Fraction(0))
-UNITS = {"1": ZERO, "angstrom": (1,0,0), "angstrom2": (2,0,0),
+UNITS = {"1": ZERO, "angstrom": (1,0,0), "angstrom2": (2,0,0), "angstrom3": (3,0,0),
          "angstrom-1": (-1,0,0), "eV": (0,1,0), "K": (0,0,1)}
 PATH_UNITS = {"s02": ZERO, "e0": UNITS["eV"], "deltar": UNITS["angstrom"],
               "sigma2": UNITS["angstrom2"], "third": (3,0,0), "fourth": (4,0,0)}

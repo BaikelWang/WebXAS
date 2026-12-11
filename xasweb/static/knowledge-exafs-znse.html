@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZnSe · 第一壳层结构拟合 · WebXAS</title>
+  <link rel="icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/knowledge.css?v=iron1">
+  <link rel="stylesheet" href="/static/platform.css?v=studio1">
+  <link rel="stylesheet" href="/static/knowledge-iron-oxide.css?v=iron1">
+  <link rel="stylesheet" href="/static/knowledge-exafs-znse.css?v=review1">
+  <script src="/static/knowledge-exafs-znse.js?v=review1" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">跳至正文</a>
+<header class="platform-header"><div class="platform-bar">
+  <a class="platform-brand" href="/auto?view=home"><img src="/static/favicon.svg" width="30" height="30" alt="">WebXAS</a>
+  <nav class="platform-nav" aria-label="主导航"><a href="/auto?view=home">工作台首页</a><a href="/demos">示例</a><a href="/knowledge" aria-current="page">知识库</a><a href="/methods">算法原理</a></nav>
+  <a class="library-volume-jump" href="/knowledge#volume-directory">八卷目录</a>
+</div></header>
+<main class="shell znse" id="main-content">
+  <section class="intro">
+    <p class="eyebrow"><a href="/knowledge">知识图书馆</a> <span aria-hidden="true">/</span> EXAFS 结构拟合</p>
+    <h1>ZnSe · 第一壳层结构拟合</h1>
+    <p>从一条 Zn K 边透射实测谱出发，检查背景、拟合窗口和 FEFF 单散射路径，复算 Zn–Se 键长及其条件误差。</p>
+  </section>
+  <nav class="tabs" aria-label="专题阅读导航">
+    <a href="#read" data-tab="read" aria-current="page">阅读原文</a>
+    <a href="#spectra" data-tab="spectra">核对谱与路径</a>
+    <a href="#results" data-tab="results">复核结果与工作台</a>
+    <a href="#audit" data-tab="audit">χ² 复核</a>
+  </nav>
+
+  <section id="read" class="pane" aria-label="阅读原文">
+    <div class="reading">
+      <article class="card bodycard paper">
+        <header class="paper-title">
+          <div><h2 id="source-title">XrayLarch · ZnSe 教学算例</h2><p id="source-position">§14.8.13 · 图 14.8.13.1–2 · Table of ZnSe Results</p></div>
+          <a id="position-link" href="https://xraypy.github.io/xraylarch/xafs_feffit.html#example-6-testing-exafs-sensitivity-to-z" target="_blank" rel="noopener">打开原文位置 ↗</a>
+        </header>
+        <div class="page-selector" aria-label="原文快速定位">
+          <button type="button" data-position="method" aria-pressed="true">教学原文</button>
+          <button type="button" data-position="macro" aria-pressed="false">固定宏</button>
+          <button type="button" data-position="scan" aria-pressed="false">原始扫描</button>
+          <button type="button" data-position="path" aria-pressed="false">FEFF 路径</button>
+          <button type="button" data-position="paper" aria-pressed="false">独立论文</button>
+        </div>
+        <p class="position-summary" id="position-summary" aria-live="polite">官方手册用已知的四面体 ZnSe 比较不同候选散射体。网页所示 Python 版本中，Se 与 Br 的约化 χ² 分别为 6.28 与 6.72。</p>
+        <figure class="znse-chart" id="source-chart">
+          <img id="source-image" src="/api/knowledge/cases/exafs-znse/assets/cover.png" width="1728" height="696" alt="实测与单路径模型的 R 空间模叠加，第一峰位于 2.12 Å，拟合键长约 2.449 Å。">
+          <figcaption><span id="source-caption">WebXAS 依据同一教学实测谱重绘。阴影是本专题实际拟合的 R 区间，虚线标出未校相位的实测峰与路径拟合所得键长。</span>
+            <a id="source-fullsize" href="/api/knowledge/cases/exafs-znse/assets/cover.png" target="_blank" rel="noopener">查看高清谱图 ↗</a></figcaption>
+        </figure>
+        <div class="source-locator" id="source-literature" hidden>
+          <h3>独立实验的阅读位置</h3>
+          <ul class="links">
+            <li><a href="https://doi.org/10.1107/S1600577520010097" target="_blank" rel="noopener">实验布置与局域结构拟合 · §2、§7、表 2 ↗</a></li>
+            <li><a href="https://journals.iucr.org/s/issues/2020/05/00/hf5404/hf5404fig14.html" target="_blank" rel="noopener">原图 14 · 两个吸收边的实测与拟合 ↗</a></li>
+            <li><a href="https://doi.org/10.1107/S1600577520010097/hf5404sup5.txt" target="_blank" rel="noopener">补充材料 · Zn K 边 χ(k) 数据 ↗</a></li>
+          </ul>
+        </div>
+      </article>
+      <aside class="notes">
+        <h2>阅读批注</h2>
+        <div class="note"><button type="button" data-position="method" aria-pressed="true">§14.8.13 · 峰位与散射相位</button>
+          <p>散射相位会移动傅里叶变换的峰。路径拟合用计算的散射振幅和相位约束键长。手册里相位校正得到的距离仍随所选 FEFF 路径变化。</p></div>
+        <div class="note"><button type="button" data-position="macro" aria-pressed="false">固定宏 L7–L11、L66–L85 · 背景与窗口</button>
+          <p>2026.3.1 标签下的 <code>.lar</code> 宏按 9666 eV、<i>R</i><sub>bkg</sub> = 1.25 Å 提取 χ(k)，名义拟合区间为 3–13 Å⁻¹。在线手册同节展示的 Python 版本使用 9665 eV 与 1.21 Å。</p></div>
+        <div class="note"><button type="button" data-position="path" aria-pressed="false">FEFF 文件 L13–L18 · 路径先验</button>
+          <p>在给定的闪锌矿结构中，Zn 有四个等价 Se 近邻。本次固定路径简并度为 4，拟合振幅因子、能量偏移、距离改变量和无序项。</p></div>
+        <div class="note"><button type="button" data-position="paper" aria-pressed="false">Sier 等 · §7、图 14、表 2</button>
+          <p>该论文用另一批 ZnSe 薄片的两个吸收边做多路径拟合，并传播实测误差。其结果用于比较样品与分析条件，不能检验教学谱的绝对测量精度。</p></div>
+        <a class="next" href="#spectra">核对实测谱与 FEFF 路径 →</a>
+      </aside>
+    </div>
+  </section>
+
+  <section id="spectra" class="pane" aria-label="核对谱与路径" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>从探测器信号到拟合残差</h2>
+        <div class="page-selector" aria-label="选择谱图">
+          <button type="button" data-plot="detectors" aria-pressed="true">探测器</button>
+          <button type="button" data-plot="absorption" aria-pressed="false">吸收与背景</button>
+          <button type="button" data-plot="weighted" aria-pressed="false">k 空间</button>
+          <button type="button" data-plot="fit" aria-pressed="false">R 空间</button>
+          <button type="button" data-plot="residual" aria-pressed="false">复残差</button>
+        </div>
+        <figure class="znse-chart">
+          <img id="spectra-image" src="/api/knowledge/cases/exafs-znse/assets/detectors.png" width="1728" height="696" alt="APS 13-BM-D 记录的入射与透射探测器信号。">
+          <figcaption><span id="spectra-caption" aria-live="polite">原始列 D1、D2 分别记录 I₀、I₁。列 P1 为能量，P2 为采集时间，所有点均为 1 s。</span>
+            <a id="spectra-fullsize" href="/api/knowledge/cases/exafs-znse/assets/detectors.png" target="_blank" rel="noopener">查看高清谱图 ↗</a></figcaption>
+        </figure>
+        <dl class="znse-facts">
+          <div><dt>实测范围</dt><dd>9509–10405.76 eV · 469 点</dd></div>
+          <div><dt>吸收通道</dt><dd>μ(E) = ln(I₀/I₁)，相对吸收量</dd></div>
+          <div><dt>归一化与 EXAFS 能标</dt><dd>E₀ = 9663.75 eV，E<sub>k0</sub> = 9666 eV</dd></div>
+          <div><dt>AUTOBK</dt><dd>R<sub>bkg</sub> = 1.25 Å，k 权重 2</dd></div>
+          <div><dt>拟合区间</dt><dd>k = 3.0–11.9 Å⁻¹，R = 1.5–3.0 Å</dd></div>
+          <div><dt>拟合变换</dt><dd>k² · Kaiser 窗 · dk = 4 Å⁻¹ · 复数 R 空间</dd></div>
+        </dl>
+        <a class="next" href="#results">查看参数与工作台 →</a>
+      </article>
+      <aside class="notes">
+        <h2>输入记录</h2>
+        <p>公开教学数据文件 <code>znse_zn_xafs.001</code> 的 EPICS 头记录 APS 13-BM-D，日期为 2008-04-10。扫描头设定边位 9659 eV，工作台按配方另设归一化边位与 k 轴起点。</p>
+        <p>FEFF 6L.02 路径为 Zn → Se → Zn 的双段单散射。文件给出 <i>R</i><sub>eff</sub> = 2.4541 Å。这里的路径半长对应 Zn 至 Se 的距离。</p>
+        <h2>原文件和复核数据</h2>
+        <ul class="links">
+          <li><a href="/api/demos/znse/raw/inputs/spectrum" download>实测 EPICS 原始扫描</a></li>
+          <li><a href="/api/demos/znse/raw/inputs/path" download>FEFF Zn–Se 路径文件</a></li>
+          <li><a href="/api/demos/znse/raw/recipe" download="webxas-znse-recipe.json">WebXAS 固定配方 JSON</a></li>
+          <li><a href="/api/knowledge/cases/exafs-znse/assets/absorption.csv" download>吸收与背景 CSV</a> · <a href="/api/knowledge/cases/exafs-znse/assets/chi-k.csv" download>χ(k) CSV</a></li>
+          <li><a href="/api/knowledge/cases/exafs-znse/assets/fit-r.csv" download>R 空间复数谱与残差 CSV</a></li>
+        </ul>
+        <p class="credit">谱与路径来自 XrayLarch 2026.3.1 公开教学样例。下载沿用 WebXAS 已校验的原文件供应接口。<a href="https://github.com/xraypy/xraylarch/blob/2026.3.1/LICENSE" target="_blank" rel="noopener">XrayLarch 项目许可 ↗</a></p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="results" class="pane" aria-label="复核结果与工作台" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>Zn–Se 第一壳层的单路径复算</h2>
+        <p>在固定路径简并度 4 的条件下，未校相位的 |χ(R)| 第一峰为约 <strong>2.12 Å</strong>。路径拟合得到 Zn–Se 距离 <strong>2.4489 ± 0.0036 Å</strong>，误差为当前模型和噪声假设下的 1σ 参数标准误。</p>
+        <div class="table-wrap">
+          <table>
+            <caption>WebXAS 固定配方基准 · 给出拟合值与条件标准误</caption>
+            <thead><tr><th scope="col">参数</th><th scope="col">拟合值 ± 1σ</th><th scope="col">单位</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">振幅因子 S₀²</th><td>0.885 ± 0.053</td><td>无量纲</td></tr>
+              <tr><th scope="row">能量偏移 ΔE₀</th><td>+0.17 ± 0.73</td><td>eV</td></tr>
+              <tr><th scope="row">距离改变量 ΔR</th><td>−0.0052 ± 0.0036</td><td>Å</td></tr>
+              <tr><th scope="row">均方相对位移 σ²</th><td>0.00590 ± 0.00044</td><td>Å²</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>拟合收敛，R 因子为 0.00213，约化 χ² 为 14.75。引擎按该窗口估计约 9.50 个独立信息点，共拟合 4 个自由参数。S₀² 与 σ² 的相关系数约为 +0.94，ΔE₀ 与 ΔR 约为 +0.93。高约化 χ² 触发复核标记。<a href="#audit">查看背景、窗口和噪声复核 →</a></p>
+        <button class="znse-action" type="button" id="workbench">用实测谱与路径打开工作台 →</button>
+        <p class="notice" id="launch-status" role="status"></p>
+        <div class="result-links"><a href="#spectra">返回实测谱与残差</a><a href="/api/knowledge/cases/exafs-znse/assets/fit-result.json" download>下载拟合参数、统计量与相关矩阵</a></div>
+      </article>
+      <aside class="notes">
+        <h2>两类对照的适用范围</h2>
+        <div class="note"><h3>同谱教学对照</h3><p>官方手册展示的 Python 版本给出 Se 路径 2.4483 ± 0.0027 Å。它和本专题共享实测谱，但背景设置和 k 窗不同。模型排序也随处理与窗口而变，邻近元素需要化学和独立结构证据约束。</p></div>
+        <div class="note"><h3>独立测量对照</h3><p>Sier 等对另一批室温 ZnSe 薄片采用 XERT、Mu2Chi、FEFF 8.1 与 eFEFFIT，在 k = 3.4–18.9 Å⁻¹ 拟合 40 条散射路径。表 2 给出 Zn K 边 2.4728 ± 0.0029 Å、Se K 边 2.4701 ± 0.0032 Å，均为 1σ。</p>
+          <p>本基准比论文的 Zn 边结果短约 0.024 Å。样品、能量校准、拟合条件和误差口径不同，现有数据不足以把差值归因为结构变化或软件误差。</p></div>
+        <a class="next" href="#read" data-source-link="paper">回到论文批注 →</a>
+      </aside>
+    </div>
+  </section>
+
+  <section id="audit" class="pane" aria-label="ZnSe 约化卡方复核" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>14.75 是怎样得到的</h2>
+        <p>Larch 以噪声缩放后的 R 空间实部、虚部残差为目标。将 98 个残差分量按约 9.50 个独立信息点折算，再扣去 4 个自由参数。</p>
+        <p class="audit-equation" aria-label="约化卡方等于八百三十七点零四乘九点四九九除以九十八，再除以五点四九九">
+          χ²<sub>ν</sub> = (837.04 × 9.499 ÷ 98) ÷ (9.499 − 4) = <strong>14.75</strong>
+        </p>
+        <div id="chi-audit-record" hidden>
+          <div class="table-wrap">
+            <table>
+              <caption>固定同一条 ZnSe 谱和 Zn–Se 路径，分别改变背景、窗口或噪声处理</caption>
+              <thead><tr><th scope="col">复算条件</th><th scope="col">约化 χ²</th><th scope="col">R 因子</th><th scope="col">Zn–Se / Å</th></tr></thead>
+              <tbody id="chi-audit-rows"></tbody>
+            </table>
+          </div>
+          <div id="chi-audit-findings"></div>
+          <figure class="audit-figure">
+            <a href="/api/knowledge/cases/exafs-znse/assets/chi2-review.png" target="_blank" rel="noopener">
+              <img src="/api/knowledge/cases/exafs-znse/assets/chi2-review.png" loading="lazy" alt="同一 ZnSe 实测谱的背景和拟合条件对照">
+            </a>
+            <figcaption id="chi-audit-caption"></figcaption>
+          </figure>
+        </div>
+        <p id="chi-audit-status" class="notice" role="status"></p>
+        <p class="result-links"><a href="/api/knowledge/cases/exafs-znse/assets/chi2-review.csv" download>下载逐条件结果 CSV</a><a href="/api/knowledge/cases/exafs-znse/assets/chi2-review.json" download>下载复核记录</a><a href="/api/knowledge/cases/exafs-znse/assets/chi2-review-evidence.zip" download>下载复算证据包</a><a href="#results">返回拟合结果</a></p>
+      </article>
+      <aside class="notes">
+        <h2>读数边界</h2>
+        <div class="note"><h3>同一条谱</h3><p>所有条件共用公开透射扫描和同一条 FEFF 路径。这里考察同谱复算与参数敏感性。</p></div>
+        <div class="note"><h3>误差口径</h3><p>高 R 噪声和 AUTOBK 样条误差均由同一条谱估计。实测重复方差和模型偏差尚未独立分离，约化 χ² 继续保留为复核提示。</p></div>
+        <div class="note"><h3>原始依据</h3><p><a href="https://github.com/xraypy/xraylarch/blob/2026.3.1/larch/xafs/feffit.py#L451" target="_blank" rel="noopener">Larch 2026.3.1 · 噪声与拟合统计 ↗</a></p><p><a href="https://xraypy.github.io/xraylarch/xafs_feffit.html#example-6-testing-exafs-sensitivity-to-z" target="_blank" rel="noopener">ZnSe 官方算例 ↗</a></p></div>
+      </aside>
+    </div>
+  </section>
+</main>
+</body>
+</html>

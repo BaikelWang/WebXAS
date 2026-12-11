@@ -318,3 +318,21 @@ body:has(#figure-viewer[open]) { overflow: hidden; }
 @media (max-width: 340px) {
   html:has(.reader-page:not([hidden])) { scroll-padding-top: 104px; }
 }
+
+/* Related measured cases on the library shelf and in chapter text. */
+.knowledge-case-feature, .knowledge-case-reader-link {
+  display:flex; align-items:center; gap:14px; padding:14px 18px;
+  text-decoration:none; color:var(--accent); border:1px solid var(--line); border-left:3px solid var(--accent);
+  background:var(--paper); border-radius:6px;
+}
+.knowledge-case-feature {margin-top:12px;}
+.knowledge-case-feature:hover, .knowledge-case-reader-link:hover {border-color:var(--accent);}
+.knowledge-case-feature strong {font:600 1.08rem/1.45 var(--serif);}
+.case-feature-kind, .case-feature-description {color:var(--quiet); font-size:.84rem;}
+.case-feature-arrow {margin-left:auto;}
+.knowledge-case-reader-link {margin:18px 0; font-size:.94rem;}
+@media(max-width:690px) {
+  .knowledge-case-feature {display:grid;grid-template-columns:1fr auto;gap:3px 10px;}
+  .case-feature-kind, .case-feature-description, .knowledge-case-feature strong {grid-column:1;}
+  .case-feature-arrow {grid-row:1 / span 3;grid-column:2;}
+}

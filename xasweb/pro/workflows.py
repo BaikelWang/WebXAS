@@ -15,6 +15,7 @@ from .contracts import Project
 from .jobs import utc_now
 from .preprocessing import load_array
 from .projects import ProjectError, ProjectStore
+from .reference_transfer import library_projection_only
 
 
 _MESSAGES = {
@@ -59,6 +60,7 @@ _DECISIONS = {
     'nonnegative_reference_coefficients_v1': '在已确认适用性和完整公共能窗下计算非负参考组分系数；不自由移动参考谱，保留边界及敏感性诊断。',
     'provided_model_bounded_initialization_v1': '复用给定 FEFF 路径和物理参数关系，运行有限确定性初值；联合分析另有逐谱独立基准，不声称未知结构识别或唯一性。',
     'actual_state_metadata_v1': '只使用真实状态元数据，失败点留空；共同显示区间与各谱的原拟合窗口分别记录。',
+    'nominal_exposure_metadata_v1': '按名义曝光中点排列。作者状态表和电位记录分别留存，逐帧同步时间未知。',
 }
 
 
@@ -71,8 +73,14 @@ def _issue(exc, dataset_id=None, severity='warning'):
 
 def _existing_processing(store, project, dataset):
     from .larch_adapter import _processing_identity
-    for pp in reversed(project.processing):
-        if pp.dataset_id == dataset.id:
+    selected_id = project.metadata.get('active_processing_ids', {}).get(dataset.id)
+    records = list(reversed(project.processing))
+    if selected_id:
+        selected = next((p for p in records if p.id == selected_id and p.dataset_id == dataset.id), None)
+        if selected is not None and not selected.metadata.get('automation_sensitivity'):
+            records = [selected]
+    for pp in records:
+        if pp.dataset_id == dataset.id and not pp.metadata.get('automation_sensitivity'):
             _processing_identity(dataset, pp)
             for ref in pp.arrays.values():
                 load_array(store, project.id, ref)
@@ -93,6 +101,11 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
     if project.revision != expected_revision:
         raise ProjectError('revision_conflict', 'Project changed after automatic-workflow submission; submit against the current revision.', project_id)
     validate_calibration_scope(intent)
+    from .geometry_contract import geometry_questions
+    from .detector_binding import add_detector_assessment, control_ids, detector_limit, detector_questions
+    pair_errors = geometry_questions(project,intent) + detector_questions(project,intent)
+    if pair_errors:
+        raise ProjectError(pair_errors[0]['code'],pair_errors[0]['message'],project_id,{'questions':pair_errors})
     if plan_fingerprint is not None:
         from .auto_preflight import verify_plan
         verify_plan(store, project, intent, plan_fingerprint)
@@ -112,6 +125,12 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
                     'retry_policy': 'new immutable run, reuse exact successful processing content when available',
                     'cancellation': 'JobService terminates this worker; no nested scientific job or unpublished result is reported as complete'})
     values = result.model_dump(mode='json')
+    for pair in intent.conditions.get('geometry_controls',{}).values():
+        rid = pair['reference_dataset_id']
+        values['provenance']['source_hashes'][rid] = datasets[rid].raw_file.sha256
+    for binding in intent.conditions.get('detector_repeats', {}).values():
+        for control in control_ids(binding):
+            values['provenance']['source_hashes'][control] = datasets[control].raw_file.sha256
     processing, additions, models, runs, calibrations = {}, [], [], [], []
     failed = False
     needs_input = False
@@ -139,7 +158,8 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
                 standard_confirmed=reference_request.get('standard_confirmed', False), note=reference_request.get('note', ''),
                 search_half_width_eV=reference_request.get('search_half_width_eV', 30.0),
                 max_shift_eV=reference_request.get('max_shift_eV', 20.0),
-                applicability_conditions=reference_request.get('applicability_conditions'))
+                applicability_conditions=reference_request.get('applicability_conditions'),
+                adapt_search=bool(intent.guided_version and 'search_half_width_eV' not in reference_request))
             apply_to = reference_request.get('apply_to_dataset_ids', all_ids)
             if not isinstance(apply_to, list) or not apply_to or not set(apply_to) <= set(all_ids):
                 raise ProjectError('reference_calibration_scope', '参考校准应用范围必须属于本次选定谱。')
@@ -179,7 +199,34 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             needs_input = True
             values['issues'].append(_issue(exc))
             values['steps'].append({'stage': 'repeat_scans', 'state': 'needs_input', 'code': getattr(exc, 'code', 'repeat_merge_failed'), 'finished_at': utc_now()})
-            all_ids = []
+            if getattr(exc,'code','') != 'repeat_shape' or not intent.guided_version:
+                all_ids = []
+    if intent.guided_version and intent.task!='plot' and not intent.use_existing_processing:
+        from .spectrum_quality import evaluate_source
+        for did in all_ids:
+            if datasets[did].kind!='mu':
+                continue
+            try:
+                entries=evaluate_source(store,project,datasets[did],intent)
+            except (ValueError,RuntimeError) as exc:
+                entries=[dict(dataset_id=did,scope='near_edge',status='inconclusive',summary=str(exc),evidence={},action='核对数据条件')]
+            entries = add_detector_assessment(entries, store, project, datasets[did], intent)
+            values.setdefault('quality_assessments',[]).extend(entries)
+    from .auto_contracts import independent_processing_batch, normalization_limit
+    unresolved_edges = {'paired_edge_conflict', 'single_edge_unresolved'}
+    normalization_limits = {}
+    detector_reviews = {}
+    for item in values.get('quality_assessments', []):
+        if item['scope'] == 'near_edge':
+            evidence = item.get('evidence', {})
+            report = evidence.get('detector_repeat')
+            if report:
+                detector_reviews[item['dataset_id']] = report
+            limit = detector_limit(intent, report) or normalization_limit(intent, evidence.get('normalization_check'))
+            if limit:
+                normalization_limits[item['dataset_id']] = limit
+    edge_conflicts = {q['dataset_id']: q for q in values.get('quality_assessments', [])
+                      if q['scope']=='near_edge' and q.get('evidence', {}).get('reason') in unresolved_edges}
     bound_processing = {}
     if 'structural_fit' in operations and (intent.model_id or intent.model_recipe_id):
         try:
@@ -194,12 +241,17 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
         if context:
             context.heartbeat(f'processing {index + 1}/{len(all_ids)}: {did}', .05 + .5 * index / len(all_ids))
         try:
+            if did in edge_conflicts:
+                finding = edge_conflicts[did]
+                raise ProjectError(finding['evidence']['reason'], finding['summary'], did)
+            if did in normalization_limits:
+                raise ProjectError(*normalization_limits[did], did)
             if did in bound_processing:
                 pp = snapshots.get(bound_processing[did])
                 if pp is None:
                     raise ProjectError('processing_required', '所选模型关联的处理版本缺失。', did)
                 _processing_identity(datasets[did], pp)
-                if intent.processing_overrides or intent.calibration_ids.get(did, pp.calibration_id) != pp.calibration_id:
+                if intent.processing_overrides or intent.dataset_overrides.get(did) or intent.calibration_ids.get(did, pp.calibration_id) != pp.calibration_id:
                     raise ProjectError('model_processing_override', '请先在专业工作台应用新的预处理设置或校准，并保存新模型。', did)
                 created, issues = [], []
                 decision = {'stage': 'processing', 'rule': 'reviewed_model_snapshot', 'dataset_id': did,
@@ -216,7 +268,13 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
                         raise
                     pp, created, issues, decision = import_external_plot(store, project, datasets[did], intent, context)
             else:
-                pp, created, issues, decision = process_automatically(store, project, datasets[did], intent, context)
+                options = {'detector_review':detector_reviews[did]} if did in detector_reviews else {}
+                pp, created, issues, decision = process_automatically(store, project, datasets[did], intent, context, **options)
+            check = pp.metadata.get('auto_evidence', {}).get('normalization_check')
+            limit = detector_limit(intent, pp.metadata.get('detector_repeat')) or normalization_limit(intent, check)
+            if limit:
+                normalization_limits[did] = limit
+                raise ProjectError(*limit, did)
             processing[did] = pp
             additions.extend(created)
             values['processing_ids'].append(pp.id)
@@ -224,13 +282,40 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             values['issues'].extend(issues)
             stage.update(state='succeeded', processing_id=pp.id)
         except (ValueError, RuntimeError) as exc:
-            failed = True
+            code = getattr(exc,'code',None)
+            local_failure = code in {'single_edge_unresolved', 'normalization_unresolved', 'detector_repeat_unstable'}
+            if (code in unresolved_edges or code in {'normalization_unresolved', 'normalization_scope', 'detector_repeat_unstable', 'detector_repeat_scope'}) and not (
+                    local_failure and independent_processing_batch(intent)):
+                needs_input = True
+            else:
+                failed = True
             values['issues'].append(_issue(exc, did, 'error'))
             stage.update(state='needs_input', code=getattr(exc, 'code', 'processing_failed'), message=str(exc))
         stage['finished_at'] = utc_now()
         values['steps'].append(stage)
     if not processing or not any(did in processing for did in intent.dataset_ids):
         needs_input = True
+    if intent.guided_version:
+        findings=values.get('quality_assessments',[])
+        for finding in findings:
+            did=finding['dataset_id']
+            if did in normalization_limits:
+                # Keep the E0 and the normalization reason for a rejected branch.
+                finding['status'] = 'inconclusive' if finding['scope'] == 'near_edge' else 'unavailable'
+                finding['action'] = normalization_limits[did][1]
+            elif did not in processing and finding['status'] not in ('unavailable','inconclusive'):
+                finding['status']='inconclusive'
+                finding['summary']='该谱的处理未完成，当前无法评价。'
+                finding['action']='查看本次运行的处理错误'
+            elif did in processing:
+                finding['processing_id']=processing[did].id
+        if intent.task=='plot' or intent.use_existing_processing:
+            for did,pp in processing.items():
+                for previous in reversed(project.metadata.get('automation_runs',[])):
+                    saved=[q for q in previous.get('quality_assessments',[]) if q.get('processing_id')==pp.id and q['scope']!='component']
+                    if saved:
+                        values.setdefault('quality_assessments',[]).extend(saved)
+                        break
     # Descriptive processing may provide derivatives even without references.
     # A chi-only project never acquires fabricated energy or mu arrays.
     for did in intent.dataset_ids + intent.reference_ids:
@@ -238,6 +323,8 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
         if pp is None:
             continue
         if not {'energy', 'norm'} <= pp.arrays.keys():
+            if pp.metadata.get('normalization_status') == 'descriptive_only':
+                continue
             if intent.task == 'xanes':
                 needs_input = True
                 values['issues'].append({'code': 'xanes_requires_mu', 'message': 'chi(k) has no recoverable XANES or energy-space derivative; supply mu(E) for this branch.', 'dataset_id': did, 'severity': 'warning'})
@@ -248,6 +335,9 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             values['issues'].append(_issue(exc, did))
             if intent.task == 'xanes':
                 failed = True
+    # A shared model or comparison must not silently drop a weak endmember.
+    if normalization_limits:
+        operations = []
     if 'lcf' in operations and not intent.reference_ids:
         needs_input = True
         values['issues'].append({'code': 'reference_required', 'message': '已选择参考组分拟合，但没有指定适用参考谱；描述性结果仍保留。', 'severity': 'warning'})
@@ -260,13 +350,28 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             try:
                 if len(references) != len(intent.reference_ids):
                     raise ProjectError('reference_processing_failed', 'Some selected references could not be processed; LCF was not silently run with a different library.')
-                lcf = fit_reference_combination(store, project, processing[did], references, intent.lcf, intent.conditions)
+                lcf = fit_reference_combination(store, project, processing[did], references, intent.lcf, intent.conditions, guided_version=intent.guided_version)
                 values['lcf_results'].append(lcf)
-                values['steps'].append({'stage': 'lcf', 'dataset_id': did, 'state': 'succeeded', 'finished_at': utc_now()})
+                if 'component_assessment' in lcf:
+                    values.setdefault('quality_assessments',[]).append(lcf['component_assessment'])
+                outside_transfer = lcf.get('reference_transfer', {}).get('status') == 'outside_transfer_bound'
+                if outside_transfer:
+                    needs_input = True
+                    values['issues'].append({'code': 'lcf_reference_transfer_outside',
+                        'message': '实测谱超出已声明的参比转移误差范围。已保留曲线以供核对，请检查参比或校准。', 'dataset_id': did, 'severity': 'warning'})
+                values['steps'].append({'stage': 'lcf', 'dataset_id': did,
+                    'state': 'needs_input' if outside_transfer else 'succeeded', 'finished_at': utc_now()})
                 values['decisions'].append({'stage': 'lcf', 'rule': 'nonnegative_reference_coefficients_v1',
-                    'reason': 'Confirmed reference applicability, complete window coverage, no reference shifts and retained boundary/sensitivity diagnostics.',
+                    'reason': ('Only the constrained library projection is supported; review the retained reference diagnostics.'
+                               if library_projection_only(lcf) else
+                               'Confirmed reference applicability, complete window coverage, no reference shifts and retained boundary/sensitivity diagnostics.'),
                     'dataset_id': did, 'selected': {'window_eV': lcf['window_eV'], 'constraints': lcf['constraints']},
                     'alternatives': lcf['alternatives']})
+                span = lcf['diagnostics'].get('reference_span', {})
+                if span.get('status') == 'requires_negative_coefficient':
+                    values['issues'].append({'code': 'lcf_negative_signed_coefficient',
+                        'message': '放开非负约束后有系数为负。请核对参比和测量条件。',
+                        'dataset_id': did, 'severity': 'warning'})
                 if lcf['diagnostics']['near_collinear']:
                     values['issues'].append({'code': 'lcf_near_collinear', 'message': 'Reference coefficients are not separately identifiable under the retained matrix diagnostic; near-equivalent alternatives remain visible.', 'dataset_id': did, 'severity': 'warning'})
             except (ValueError, RuntimeError) as exc:
@@ -279,6 +384,11 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
         if context:
             context.heartbeat('validating supplied structural model', .65)
         try:
+            from .spectrum_quality import fit_scope_problem
+            for finding in values.get('quality_assessments',[]):
+                message=fit_scope_problem(project,intent,finding)
+                if message:
+                    raise ProjectError('exafs_coverage',message,finding['dataset_id'])
             models, runs, issues, decision = run_known_model(store, project, processing, intent, context)
             values['fit_run_ids'] = [run.id for run in runs]
             values['issues'].extend(issues)
@@ -293,13 +403,14 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             needs_input = True
             values['issues'].append(_issue(exc))
             values['steps'].append({'stage': 'exafs', 'state': 'needs_input', 'code': getattr(exc, 'code', 'fit_failed'), 'finished_at': utc_now()})
-    if intent.task == 'series':
+    if intent.task == 'series' and not normalization_limits:
         try:
             values['series'] = build_series(store, project, intent, processing, values['features'], values['lcf_results'], runs)
             if any(p['state_value'] is None for p in values['series']['points']):
                 needs_input = True
                 values['issues'].append({'code': 'series_state_missing', 'message': 'Some actual state metadata are missing; those observations remain blank in trends.', 'severity': 'warning'})
-            values['decisions'].append({'stage': 'series', 'rule': 'actual_state_metadata_v1',
+            state_rule = 'nominal_exposure_metadata_v1' if values['series'].get('state_axis_basis') else 'actual_state_metadata_v1'
+            values['decisions'].append({'stage': 'series', 'rule': state_rule,
                 'reason': 'Use original measured-state metadata, retain failed states, and keep display intersection separate from fit windows.',
                 'selected': {'state_key': values['series']['state_key'], 'display_intersection': values['series'].get('display_intersection')}})
         except (ValueError, RuntimeError) as exc:
@@ -333,16 +444,61 @@ def run_workflow(store, project_id, intent, expected_revision, context=None, pla
             needs_input = True
             values['issues'].append(_issue(exc))
             values['steps'].append({'stage':'decomposition','state':'needs_input','code':exc.code,'finished_at':utc_now()})
+    if intent.lcf.get('target_reference_id'):
+        answered={q['dataset_id'] for q in values.get('quality_assessments',[]) if q['scope']=='component'}
+        for did in set(intent.dataset_ids)-answered:
+            values.setdefault('quality_assessments',[]).append(dict(dataset_id=did,scope='component',status='inconclusive',
+                summary='缺少可比较的样品与参考拟合，无法评价目标组分。',action='核对同边参考及有效共同能窗',
+                evidence={'target_reference_id':intent.lcf['target_reference_id']}))
     values['state'] = 'needs_input' if needs_input else 'partial' if failed else 'succeeded'
     values['finished_at'] = utc_now()
     for issue in values['issues']:
         issue['message'] = _MESSAGES.get(issue['code'], issue['message'])
     for decision in values['decisions']:
         decision['reason'] = _DECISIONS.get(decision['rule'], decision['reason'])
+    knowledge_origin = project.metadata.get('knowledge_context')
+    if isinstance(knowledge_origin, dict):
+        if knowledge_origin.get('case_id') == 'danoise':
+            from ..knowledge_danoise import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values.get('series'))
+        elif knowledge_origin.get('case_id') == 'iron-blind':
+            from ..knowledge_iron_blind import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'iron-scored':
+            from ..knowledge_iron_scored import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'iron-ore-holdout':
+            from ..knowledge_iron_ore import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'iron-tailings':
+            from ..knowledge_iron_tailings import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'iron-reference-library':
+            from ..knowledge_iron_reference import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'iron-blind2':
+            from ..knowledge_iron_blind2 import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        elif knowledge_origin.get('case_id') == 'exafs-znse':
+            from ..knowledge_exafs_znse import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, runs)
+        else:
+            from ..knowledge_cases import context_for_workflow
+            context_snapshot = context_for_workflow(project, intent, processing, values['lcf_results'])
+        if context_snapshot is not None:
+            values['knowledge_context'] = context_snapshot
+    from .energy_axis_records import recorded_axes
+    axes = recorded_axes(project, values['provenance']['source_hashes'], expected_revision)
+    if axes:
+        values['provenance']['input_energy_axes'] = axes
     result = WorkflowResult.model_validate(values)
     value = project.model_dump(mode='json')
     known = {p['id'] for p in value['processing']}
     value['processing'].extend(pp.model_dump(mode='json') for pp in additions if pp.id not in known)
+    active = value['metadata'].setdefault('active_processing_ids', {})
+    for did, pp in processing.items():
+        if not pp.metadata.get('automation_sensitivity'):
+            active[did] = pp.id
     value['models'].extend(m.model_dump(mode='json') for m in models)
     value['runs'].extend(r.model_dump(mode='json') for r in runs)
     value['metadata'].setdefault('automation_runs', []).append(result.model_dump(mode='json'))

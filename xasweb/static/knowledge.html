@@ -6,26 +6,21 @@
   <meta name="color-scheme" content="light">
   <title>WebXAS · XAS 知识图书馆</title>
   <link rel="icon" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/knowledge.css?v=library-video-notes">
+  <link rel="stylesheet" href="/static/knowledge.css?v=iron1">
   <link rel="stylesheet" href="/static/knowledge-originals.css?v=rc3">
   <link rel="stylesheet" href="/static/knowledge-shelf.css?v=library-video-and-doi">
   <link rel="stylesheet" href="/static/knowledge-atlas.css?v=library-shelves-20261121">
   <script src="/static/knowledge-originals.js?v=rc3" defer></script>
   <script src="/static/knowledge-shelf.js?v=library-video-and-doi" defer></script>
   <script src="/static/knowledge-atlas.js?v=figure-atlas-20261123" defer></script>
-  <script src="/static/knowledge.js?v=library-video-notes" defer></script>
-</head>
+  <script src="/static/knowledge.js?v=topics3" defer></script>
+<link rel="stylesheet" href="/static/platform.css?v=studio1"></head>
 <body>
   <a class="skip-link" href="#main-content">跳至正文</a>
-  <header class="site-header">
-    <div class="site-bar">
-      <a class="brand" href="/knowledge" data-view=""><span class="brand-mark" aria-hidden="true">χ</span>WebXAS</a>
-      <nav aria-label="知识库快捷入口">
-        <a id="volume-shortcut" href="/knowledge#volume-directory">八卷目录</a>
-        <a href="/auto">工作台</a><a href="/methods">算法与验证</a>
-      </nav>
-    </div>
-  </header>
+  <header class="platform-header"><div class="platform-bar">
+<a class="platform-brand" href="/auto?view=home"><img src="/static/favicon.svg" width="30" height="30" alt="">WebXAS</a>
+<nav class="platform-nav" aria-label="主导航"><a href="/auto?view=home">工作台首页</a><a href="/demos">示例</a><a href="/knowledge" aria-current="page">知识库</a><a href="/methods">算法原理</a><a href="/database">谱库</a></nav>
+<a id="volume-shortcut" class="library-volume-jump" href="/knowledge#volume-directory">八卷目录</a></div></header>
 
   <main id="main-content" tabindex="-1">
     <div id="browse-page">
@@ -33,6 +28,7 @@
         <a href="/knowledge?view=originals" data-view="originals">原始资料</a>
         <a href="/knowledge?view=library" data-view="library">资料索引</a>
         <a href="/knowledge?view=atlas" data-view="atlas">图谱与案例</a>
+        <a href="/knowledge/guided-parameters">选参依据</a>
         <a href="/knowledge?view=bookmarks" data-view="bookmarks">我的书签<span id="bookmark-count" hidden></span></a>
       </nav>
       <div class="search-area home-search" id="search-area">
@@ -116,7 +112,6 @@
       </article>
     </section>
     <section id="original-reader" aria-label="原始资料阅览" hidden></section>
-    <footer><a href="/pro">专业工作台 ↗</a></footer>
   </main>
 
   <dialog id="figure-viewer" aria-label="放大查看图件">

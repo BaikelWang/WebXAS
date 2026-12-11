@@ -1,0 +1,84 @@
+.znse .paper-title {
+  background: none;
+  align-items: flex-start;
+  padding: 0 0 14px;
+}
+
+.znse .paper-title a { flex: 0 0 auto; }
+
+.znse .page-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 10px 0 12px;
+}
+
+.znse .page-selector button {
+  border: 1px solid #cbd8cc;
+  border-radius: 6px;
+  background: #fbfcf8;
+  color: #24473d;
+  cursor: pointer;
+  font: 550 .83rem/1.3 var(--sans);
+  padding: 6px 10px;
+}
+
+.znse .page-selector button[aria-pressed=true] {
+  color: #183b32;
+  background: #e3eee3;
+  border-color: #7d9b85;
+}
+
+.znse .position-summary { min-height: 2.7em; }
+.znse .znse-chart img { max-width: none; border: 0; }
+.znse .znse-chart figcaption a { display: inline-block; margin-inline-start: 4px; }
+.znse .notes h2:not(:first-child) { margin-top: 20px; }
+.znse .note h3 { margin: 0 0 6px; }
+.znse .notes code { overflow-wrap: anywhere; }
+.znse .source-locator { padding: 14px 16px; background: #f0f4ec; border-radius: 6px; }
+.znse .source-locator ul { margin-bottom: 0; }
+
+.znse .znse-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 0 0;
+  gap: 0 18px;
+}
+
+.znse .znse-facts > div { padding: 8px 0; border-bottom: 1px solid #dee5d9; }
+.znse .znse-facts dt { color: #50655a; font-size: .83rem; }
+.znse .znse-facts dd { margin: 3px 0 0; color: #1b473a; font-size: .91rem; }
+.znse .table-wrap { margin-bottom: 16px; }
+.znse .table-wrap th:first-child { width: 42%; }
+.znse .table-wrap th:last-child { width: 17%; }
+.znse .result-links { display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 13px; font-size: .85rem; }
+
+.znse .znse-action {
+  min-height: 44px;
+  background: #245044;
+  color: white;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 13px;
+  font: 600 .9rem/1.4 var(--sans);
+  cursor: pointer;
+}
+
+.znse .znse-action:hover:not(:disabled) { background: #173c31; }
+.znse .znse-action:disabled { opacity: .75; cursor: wait; }
+.znse .notice { color: #526459; font-size: .86rem; }
+.znse .notice[data-error=true] { color: #914322; }
+.znse :is(button, a):focus-visible { outline: 2px solid #1a735c; outline-offset: 3px; }
+
+@media (max-width: 680px) {
+  .znse .intro h1 { font-size: clamp(1.55rem, 7.2vw, 2rem); }
+  .znse .paper-title { flex-wrap: wrap; }
+  .znse .position-summary { min-height: auto; }
+  .znse .znse-facts { gap: 0 10px; }
+}
+
+.audit-equation {font-family:var(--serif,Georgia,serif);line-height:1.8;font-size:1.08rem;font-variant-numeric:lining-nums tabular-nums;}
+.audit-figure {margin:1.1rem 0;}
+.audit-figure img {width:100%;height:auto;background:white;}
+#chi-audit-findings {margin-top:1.1rem;}

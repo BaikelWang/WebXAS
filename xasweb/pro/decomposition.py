@@ -6,7 +6,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from .projects import ProjectError
-from .xanes import _spectrum
+from .xanes import _spectrum, require_comparable_normalization
 
 
 def _simplex(rows):
@@ -81,6 +81,7 @@ def decompose_series(
     max_iter=200,
 ):
     """Decompose only within measured support, with no sample labels used in numerical fitting."""
+    require_comparable_normalization(processing)
     count = len(processing)
     if not 3 <= count <= 128 or not 1 <= n_components < count or n_components > 8:
         raise ProjectError(

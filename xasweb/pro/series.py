@@ -5,15 +5,21 @@ import numpy as np
 
 from .preprocessing import load_array, save_array
 from .projects import ProjectError
+from .reference_transfer import library_projection_only
+
+NOMINAL_EXPOSURE = "nominal_exposure_midpoint_s"
 
 
 def build_series(store, project, intent, processing, features, lcf_results, fit_runs):
+    from .xanes import require_comparable_normalization
+    require_comparable_normalization(processing.values())
     state_key = intent.series.get('state_key') or intent.conditions.get('state_key')
     if not isinstance(state_key, str) or not state_key.strip():
         raise ProjectError('series_state_required', 'Select an actual state metadata key (time, potential, temperature, etc.); file order is not a measured state.')
     by_id = {d.id: d for d in project.datasets}
     feature_map = {f['dataset_id']: f for f in features}
-    lcf_map = {f['dataset_id']: f for f in lcf_results}
+    lcf_map = {f['dataset_id']: f for f in lcf_results
+               if not library_projection_only(f)}
     points = []
     for did in intent.dataset_ids:
         dataset = by_id[did]
@@ -37,6 +43,9 @@ def build_series(store, project, intent, processing, features, lcf_results, fit_
     # No smoothing, interpolation over failed states, or fabricated integer
     # sequence coordinate is used. Stable input order remains explicit.
     result = {'state_key': state_key, 'points': points, 'order': 'selected observation order',
+              **({'state_axis_label': 'Nominal exposure midpoint (s)',
+                  'state_axis_basis': 'nominal exposure schedule; no measured per-frame clock'}
+                 if state_key == NOMINAL_EXPOSURE else {}),
               'trend_inference': 'descriptive association only; not causal evidence',
               'failed_state_policy': 'retain point with null products and reason; never interpolate as success',
               'arrays': {}, 'display_intersection': None}

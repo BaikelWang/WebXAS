@@ -11,3 +11,4 @@ dist/
 benchmarks/inputs/
 .public-fixtures/
 test-results*.xml
+/data/xas-library/

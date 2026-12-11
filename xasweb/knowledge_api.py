@@ -10,7 +10,9 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import knowledge_cases, knowledge_danoise, knowledge_exafs_znse
 
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
 
@@ -107,6 +109,7 @@ class Entry(Summary):
     url: str | None
     sections: list[Section]
     sources: list[Source]
+    case_links: list[dict[str, str]] = Field(default_factory=list, exclude_if=lambda value: not value)
     related: list[Summary]
     previous: Summary | None = None
     next: Summary | None = None
@@ -163,7 +166,31 @@ SYNONYMS = [
     ("多元曲线", "多元曲线分辨", "multivariate curve", "mcr", "mcr-als", "mcr-ar"),
     ("不确定度", "uncertainty", "uncertainties"),
     ("sha-256", "sha256"),
+    ("铁箔", "fe箔", "iron foil", "fe foil"),
+    ("能标漂移", "能量漂移", "energy drift"),
+    ("拟合窗口", "拟合区间", "fit window", "fitting window"),
+    ("科研图", "科研绘图", "research figure", "publication figure"),
+    ("r因子", "r-factor", "rfactor", "r factor"),
 ]
+
+
+TERM_GROUPS = {term: group for group in SYNONYMS for term in group}
+MAX_TERM_WORDS = max(len(term.split()) for term in TERM_GROUPS)
+
+
+def query_terms(query):
+    """Keep known multiword terms together inside a mixed keyword search."""
+    words = query.split()
+    offset = 0
+    while offset < len(words):
+        length = min(MAX_TERM_WORDS, len(words) - offset)
+        while length > 1:
+            if " ".join(words[offset:offset + length]) in TERM_GROUPS:
+                break
+            length -= 1
+        phrase = " ".join(words[offset:offset + length])
+        yield phrase, TERM_GROUPS.get(phrase, (phrase,))
+        offset += length
 
 
 def contains(text, phrase):
@@ -176,11 +203,19 @@ def contains(text, phrase):
 
 @lru_cache(maxsize=1)
 def catalog():
-    snapshot = json.loads(files("xasweb").joinpath("knowledge", "catalog.json").read_text(encoding="utf-8"))
+    knowledge = files("xasweb").joinpath("knowledge")
+    snapshot = json.loads(knowledge.joinpath("catalog.json").read_text(encoding="utf-8"))
+    search_terms = json.loads(knowledge.joinpath("search_terms.json").read_text(encoding="utf-8"))
     entries = snapshot["entries"]
     topic_names = {topic["id"]: topic["title"] for topic in snapshot["topics"]}
+    for case in (knowledge_cases, knowledge_danoise, knowledge_exafs_znse):
+        if (case.ROOT / "manifest.json").is_file():
+            entry = case.index_entry()
+            if all(topic in topic_names for topic in entry["topics"]):
+                entries.append(entry)
     indexed = {}
     for item in entries:
+        item["aliases"] = [*item.get("aliases", []), *search_terms.get(item["id"], [])]
         # Review/rights boilerplate and common source titles must not make
         # unrelated entries appear to discuss a topic.
         content = [item["title"], item["summary"], item["authors"], *item.get("aliases", []),
@@ -227,9 +262,7 @@ def list_entries(q: str = Query(default="", max_length=200),
     if kind and kind not in {item["id"] for item in snapshot["kinds"]}:
         raise HTTPException(status_code=422, detail="未知资料类型")
     query = normalized(q).strip()
-    # Preserve a known multiword synonym as one concept, otherwise combine
-    # whitespace-separated terms with AND, as with the topic/kind filters.
-    phrases = [query] if any(query in group for group in SYNONYMS) else query.split()
+    terms = list(query_terms(query))
     matches = []
     for item in snapshot["entries"]:
         if view=='library' and item['kind'] not in {'literature','blog','manual','video','video_note'}:continue
@@ -237,13 +270,18 @@ def list_entries(q: str = Query(default="", max_length=200),
         if topic and topic not in item["topics"] or kind and kind != item["kind"]:
             continue
         body = indexed[item["id"]]
-        groups = [next((group for group in SYNONYMS if phrase in group), (phrase,)) for phrase in phrases]
-        if all(any(contains(body, alternative) for alternative in group) for group in groups):
+        if all(any(contains(body, alternative) for alternative in group) for _, group in terms):
             matches.append(item)
     if query:
         def rank(item):
-            title=normalized(item['title']);aliases=normalized(' '.join(item.get('aliases',[])))
-            return (-(sum(8*contains(title,p)+4*contains(aliases,p) for p in phrases)+(2 if item['kind']=='guide' else 0)),item['id'])
+            title = normalized(item["title"])
+            aliases = [normalized(alias) for alias in item["aliases"]]
+            score = 2 if item["kind"] == "guide" else 0
+            for phrase, group in terms:
+                score += 8 * any(contains(title, term) for term in group)
+                score += 4 * any(contains(alias, term) for alias in aliases for term in group)
+                score += 8 * (phrase in aliases)
+            return -score, item["id"]
         matches.sort(key=rank)
     offset = (page - 1) * page_size
     originals_by_entry = {}
@@ -258,7 +296,7 @@ def list_entries(q: str = Query(default="", max_length=200),
         if item['id'] in originals_by_entry:
             record['original_refs'] = originals_by_entry[item['id']]
         if query:
-            body=indexed[item['id']];positions=[body.find(p) for p in phrases if p in body];pos=min(positions) if positions else 0
+            body=indexed[item['id']];positions=[body.find(p) for _, group in terms for p in group if p in body];pos=min(positions) if positions else 0
             record['snippet']=body[max(0,pos-35):pos+130].replace('\n',' ')
         results.append(record)
     return {"items": results,
@@ -293,8 +331,18 @@ def entry_detail(entry_id: str):
             if following is None and at + 1 < len(available_route):
                 following = summary(index[available_route[at + 1]])
     cited_originals = {citation.get('original_id') for part in item['sections'] for citation in part['citations']}
+    case_links = [
+        case.topic_link()
+        for case, articles in (
+            (knowledge_cases, (knowledge_cases.ARTICLE, knowledge_cases.INDEX_ID)),
+            (knowledge_danoise, knowledge_danoise.ARTICLE_IDS),
+            (knowledge_exafs_znse, knowledge_exafs_znse.ARTICLE_IDS),
+        )
+        if case.INDEX_ID in index and entry_id in articles
+    ]
     return {**summary(item), "url": item["url"], "sections": item["sections"], "sources": item["sources"],
             "previous":previous,"next":following,"related": [summary(other) for other in candidates[:3]],
+            "case_links": case_links,
             "originals": [public_original(row) for row in snapshot.get('originals', [])
                           if entry_id in row['entry_ids'] or row['id'] in cited_originals]}
 

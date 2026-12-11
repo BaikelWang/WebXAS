@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import numpy as np
+from ..reference_transfer import library_projection_only
 
 
 def _unique(values):
@@ -81,6 +82,10 @@ def recorded_method(spec):
         return {'summary': f'在 {lo:.2f}–{hi:.2f} eV 的共同区间计算样品减参考。', 'references': []}
     if spec.family == 'F09' and settings.get('window_eV'):
         lo, hi = settings['window_eV']
+        if (settings.get('reference_transfer') or {}).get('status') == 'outside_transfer_bound':
+            return {'summary': f'在 {lo:g}–{hi:g} eV 内，用能量积分 RMS 核对参比适用性。'}
+        if library_projection_only(settings):
+            return {'summary': f'在 {lo:g}–{hi:g} eV 内核查实测谱与受约束参比投影的差异。'}
         return {'summary': f'参考组分拟合使用 {lo:g}–{hi:g} eV 和非负系数约束。',
                 'references': [{'label':'SIXPack 线性组合拟合', 'url':'https://www-ssrl.slac.stanford.edu/~swebb/spdocs/sixpack_documentation.htm'}]}
     if spec.family == 'F06':
@@ -136,7 +141,10 @@ def figure_insight(project, workflow, item):
         observations.append(f'{label}的横轴实际覆盖 {float(np.min(values)):.6g}–{float(np.max(values)):.6g} {unit}，'
                             f'共 {len(values)} 个有效采样坐标；各系列保留各自网格。')
     family = spec.family
-    if family == 'F01':
+    if spec.method.get('quantity') == 'pre_subtracted':
+        observations.append('图中保留原信号单位，展示扣除边前线性背景后的实测近边形状。')
+        limitations.append('吸收阶跃尚不足以支持幅度归一化或组分比较。')
+    elif family == 'F01':
         observations.append('图中展示已存处理输入与可用背景曲线，可核查测量覆盖和处理形态。')
         if 'rejected_rows' in spec.method:
             metric('已记录拒绝点数', spec.method['rejected_rows'], '1', '处理快照的原始行选择掩码')
@@ -145,6 +153,9 @@ def figure_insight(project, workflow, item):
         observations.append('样品减参考谱，使用样品实测网格和共同能区。')
         metric('差谱最大绝对幅度', np.max(np.abs(arrays['difference'])), '1', '样品减参考；所用两条曲线与差值一同保存')
     elif family in ('F02','F03'):
+        check = spec.method.get('normalization_check') or {}
+        if check.get('status') == 'local_only':
+            limitations.append('该图采用局部后边窗，只支持描述性近边比较；峰高不可用于组分定量。')
         observations.append('归一化谱形与导数保留绑定快照的能量坐标，不自动对齐样品化学位移。')
         if family == 'F03' and 'derivative_per_eV' in arrays:
             edge = spec.method.get('edge_position_eV')
@@ -224,15 +235,34 @@ def figure_insight(project, workflow, item):
             metric('有效半路径长', spec.method['effective_half_path_A'], 'Å', '已存 FEFF 路径参数；多重散射时不是单根键长')
         limitations.append('模型投影不等同于独立结构测量；投影重叠不说明原子重合，不补造未保存的几何。')
     elif family == 'F09':
-        observations.append('系数对应本次选择的参考谱与约束。')
-        for index, coefficient in enumerate(spec.method.get('coefficients', [])):
-            labels = spec.method.get('reference_labels', [])
-            name = labels[index] if index < len(labels) else f'参考谱 {index+1}'
-            metric(f'参考组分系数 {index+1} · {name}', coefficient, '1', '绑定 LCF 结果的条件式参考系数；参考身份、约束和适用条件见方法')
-            observations.append(f'绑定 LCF 的参考组分 {index+1} 系数为 {float(coefficient):.6g}，仅适用于已记录参考和约束。')
-        limitations.append('参考组分系数不自动等同于含量或价态；未估计的系数不确定度不补造误差条。')
+        envelope = spec.method.get('reference_transfer') or {}
+        if envelope.get('status') == 'outside_transfer_bound':
+            observations.append('谱线超出已声明的参比转移误差。请检查参比谱和实验校准。')
+            metric('最小能量积分 RMS', envelope['min_energy_integrated_rms'], '1',
+                   '在给定两个参比及非负、闭合条件下的最小残差')
+            metric('已声明的 RMS 上限', envelope['rms_bound'], '1', envelope['bound_evidence'])
+            limitations.append('拟合曲线仅用于核查参比适用性。')
+        elif library_projection_only(spec.method):
+            span = (spec.method.get('diagnostics') or {}).get('reference_span') or {}
+            if span.get('status') == 'requires_negative_coefficient':
+                observations.append('放开非负约束后出现负系数，请核查参比和测量条件。')
+                signed = span.get('signed_coefficients') or []
+                if signed:
+                    metric('有符号解最小系数', min(signed), '1', '同窗口和求和约束下放开非负约束时的最小参比系数')
+            limitations.append('此曲线仅供核查参比投影。')
+        else:
+            observations.append('系数对应本次选择的参考谱与约束。')
+            for index, coefficient in enumerate(spec.method.get('coefficients', [])):
+                labels = spec.method.get('reference_labels', [])
+                name = labels[index] if index < len(labels) else f'参考谱 {index+1}'
+                metric(f'参考组分系数 {index+1} · {name}', coefficient, '1', '绑定 LCF 结果的条件式参考系数；参考身份、约束和适用条件见方法')
+                observations.append(f'绑定 LCF 的参考组分 {index+1} 系数为 {float(coefficient):.6g}，仅适用于已记录参考和约束。')
+            limitations.append('参考组分系数不自动等同于含量或价态；未估计的系数不确定度不补造误差条。')
     elif family == 'F10':
-        observations.append('状态图使用工作流中记录的实际状态和有效观测，缺项不会补为新测量值。')
+        if (workflow.get('series') or {}).get('state_axis_basis'):
+            observations.append('图中时间为名义曝光中点。原始数据提供逐帧工况，未登记每帧与电位日志的同步时间。')
+        else:
+            observations.append('状态图使用工作流中记录的实际状态和有效观测，缺项不会补为新测量值。')
         limitations.extend(['相邻状态连线不构成因果或动力学模型；不同状态不是独立重复样本。',
                             '联合模型的全局共享估计不能复制为多个独立状态点；误差范围沿用已记录定义。'])
     elif family == 'F11':

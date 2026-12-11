@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>谱库 · WebXAS</title>
+  <link rel="icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/platform.css?v=studio1">
+  <link rel="stylesheet" href="/static/xas-library.css?v=1">
+  <script defer src="/static/xas-library.js?v=2"></script>
+</head>
+<body>
+  <header class="platform-header"><div class="platform-bar">
+    <a class="platform-brand" href="/auto?view=home"><img src="/static/favicon.svg" alt="">WebXAS</a>
+    <nav class="platform-nav" aria-label="主导航"><a href="/auto?view=home">工作台首页</a><a href="/demos">示例</a><a href="/knowledge">知识库</a><a href="/database" aria-current="page">谱库</a></nav>
+  </div></header>
+  <main class="library-main">
+    <div class="intro">
+      <h1>XAS 谱库</h1>
+      <p>查找实验参考谱，对照理论计算，回到工作台验证。</p>
+    </div>
+    <nav class="section-nav" aria-label="谱库栏目"><a href="#match">谱形检索</a><a href="#references">实验参考谱</a><a href="#theory">理论计算案例</a></nav>
+    <section class="panel" id="match" aria-labelledby="match-title">
+      <h2 id="match-title">谱形检索</h2>
+      <form id="query">
+        <div class="fields">
+          <label>样品谱<input name="file" type="file" accept=".csv,.txt,.dat,.xdi,.ex3" required></label>
+          <label>吸收元素<input name="element" list="elements" placeholder="例如 Fe" pattern="[A-Z][a-z]?" maxlength="2" required><datalist id="elements"></datalist></label>
+          <label>吸收边<select name="edge"><option>K</option><option>L1</option><option>L2</option><option>L3</option><option>M1</option><option>M2</option><option>M3</option><option>M4</option><option>M5</option></select></label>
+          <label>参考测量方式<select name="reference_mode"><option value="">全部方式</option><option value="transmission">透射</option><option value="fluorescence">荧光</option></select></label>
+        </div>
+        <details class="input-settings"><summary>输入信号与列设置</summary><div class="fields">
+          <label>信号<select name="mode"><option value="mu">已计算的 μ(E)</option><option value="transmission">透射 ln(I₀/Iₜ)</option><option value="fluorescence">荧光 Iƒ/I₀</option></select></label>
+          <label>能量单位<select name="unit"><option>eV</option><option>keV</option></select></label>
+          <label>能量列<input name="energy_column" type="number" min="1" max="64" value="1" required></label>
+          <label>信号列<input name="signal_column" type="number" min="1" max="64" value="2" required></label>
+          <label id="i0-field" hidden>I₀ 列<input name="i0_column" type="number" min="1" max="64" value="3" required></label>
+        </div></details>
+        <div class="actions"><button type="submit" id="search">查找相似谱</button><span id="search-status" role="status"></span></div>
+      </form>
+      <div id="matched" hidden>
+        <div class="result-layout">
+          <div class="plot-area">
+            <label>叠图与残差<select id="compare"></select></label>
+            <canvas id="overlay" aria-label="样品与参考叠图"></canvas>
+            <div class="key"><span>样品</span><span>参考</span></div>
+            <canvas id="residual" aria-label="样品减参考的残差图"></canvas>
+            <a class="text-link" id="save-comparison" href="#" download="reference-comparison.csv">下载本次比较的数据</a>
+          </div>
+          <div>
+            <h3>候选参考</h3>
+            <p class="note">得分为固定能窗上的 RMSE。进入组分拟合前，请核对端元、能标和采集条件。</p>
+            <div id="matches"></div>
+            <button id="open-workbench" type="button" disabled>带所选参考进入工作台</button>
+            <p id="open-status" class="note" role="status"></p>
+          </div>
+        </div>
+        <details><summary>比较方法</summary><p id="match-method" class="note"></p></details>
+      </div>
+    </section>
+    <section class="panel" id="references" aria-labelledby="references-title">
+      <div class="panel-head"><div><h2 id="references-title">实验参考谱</h2><p id="catalog-status" class="note" role="status">正在读取谱库…</p></div>
+        <label>筛选材料、元素或来源<input id="filter" type="search" placeholder="例如 Cu、赤铁矿、XASLIB"></label>
+      </div>
+      <div class="table-scroll" tabindex="0"><table><thead><tr><th scope="col">材料</th><th scope="col">吸收边</th><th scope="col">来源</th><th scope="col">许可</th><th scope="col">文件</th></tr></thead><tbody id="records"></tbody></table></div>
+      <button id="more" class="secondary" hidden>显示更多</button>
+      <div id="iron-weighed"></div>
+      <p><a class="text-link" href="/knowledge/cases/iron-oxide">铁氧化物专题 · 已知称量及同批／跨光源复算 →</a></p>
+    </section>
+    <section class="panel" id="theory" aria-labelledby="theory-title">
+      <h2 id="theory-title">理论计算案例</h2>
+      <p class="note">从晶体结构生成吸收谱，用实验谱检查候选排序、残差和计算成本。</p>
+      <div id="cases"><p class="note">正在读取评测…</p></div>
+      <p><a class="text-link" href="/knowledge/cases/exafs-znse">ZnSe EXAFS · 散射路径与拟合复算 →</a></p>
+    </section>
+  </main>
+</body>
+</html>

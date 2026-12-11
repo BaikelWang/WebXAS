@@ -83,7 +83,20 @@
     state.originalPart = state.original && Number.isSafeInteger(part) && part > 0 ? part : null;
     $('search').value = state.q;
   }
+  const ironCase = {id: 'case-iron-oxide-reference', title: '这个参考谱能用来定量吗？', url: '/knowledge/cases/iron-oxide'};
+  const danoiseCase = {id: 'case-danoise-operando', title: '电池充放电中的 Fe K 边', url: '/knowledge/cases/danoise'};
+  const znseCase = {id: 'case-exafs-znse', title: 'ZnSe · 第一壳层结构拟合', url: '/knowledge/cases/exafs-znse'};
+  const topicCases = new Map([ironCase, danoiseCase, znseCase].map(item => [item.id, item]));
+  function caseLink(item, className, label) {
+    const url = new URL(item.url, location.origin);
+    if (url.origin !== location.origin || !url.pathname.startsWith('/knowledge/cases/')) return null;
+    const link = text('a', label ?? item.title, className);
+    link.href = url.pathname + url.search + url.hash;
+    return link;
+  }
   function entryLink(item, className, label) {
+    const topicCase = topicCases.get(item.id);
+    if (topicCase) return caseLink(topicCase, className, label ?? item.title);
     const a = text('a', label ?? item.title, className), p = locationParams(false); p.set('entry',item.id);
     a.href = '/knowledge?' + p.toString();
     a.dataset.entryId = item.id;
@@ -192,7 +205,14 @@
     const recent = Object.entries(reading.records).sort((left,right) => (right[1].updatedAt || 0) - (left[1].updatedAt || 0))[0];
     const selectedChapter = volumes.flatMap(volume => volume.chapters || []).find(chapter => chapter.id === 'guide-G22' && chapter.available);
     const featured = recent ? {...recent[1],id:recent[0]} : selectedChapter || state.metadata.featured?.[0];
-    $('featured').replaceChildren(...(featured ? [featureCard(featured, Boolean(recent))] : []));
+    const descriptions = ['铁氧化物 Fe K 边 · 原文、参考谱与工作台复算', '磷酸铁锂 · 65 帧原位 XANES', 'Zn K 边透射实测 · FEFF 模型与拟合'];
+    const caseFeatures = [...topicCases.values()].map((item, index) => {
+      const card = caseLink(item, 'knowledge-case-feature', '');
+      card.append(text('span','实测专题','case-feature-kind'), text('strong',item.title),
+        text('span',descriptions[index],'case-feature-description'), text('span','→','case-feature-arrow'));
+      return card;
+    });
+    $('featured').replaceChildren(...(featured ? [featureCard(featured, Boolean(recent))] : []), ...caseFeatures);
     const entries = volumes.map(volume => {
       const box = text('article',null,'volume');
       box.dataset.volume = volume.id;
@@ -447,6 +467,10 @@
       if (meta.childElementCount) content.append(meta);
     }
     if (entry.summary) content.append(text('p',entry.summary,'reader-lead'));
+    for (const item of entry.case_links || []) {
+      const link = caseLink(item, 'knowledge-case-reader-link', '实测专题 · ' + item.title + ' →');
+      if (link) content.append(link);
+    }
     if (entry.kind === 'video_note' && safeUrl(entry.url)) {
       content.append(externalLink('在 B 站观看本集 ↗',entry.url,'source-action'));
     }

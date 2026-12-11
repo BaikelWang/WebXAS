@@ -1,0 +1,53 @@
+* {box-sizing: border-box}
+html {color-scheme: light; scroll-behavior: smooth}
+body {
+  margin: 0;
+  color: #232a33;
+  background: #f7f7f3;
+  font: 15px/1.65 "Instrument Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+a {color: #365c89; text-underline-offset: 3px}
+:is(a, summary):focus-visible {outline: 2px solid #4974a8; outline-offset: 3px}
+main {max-width: 1440px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 64px) 40px}
+.method-heading {margin: 32px 0 22px}
+.method-heading h1 {font-size: clamp(26px, 3vw, 34px); line-height: 1.3; letter-spacing: -.035em; margin: 0}
+.method-heading p {color: #596575; margin: 6px 0 0}
+.method-layout {display: grid; grid-template-columns: minmax(200px, 245px) minmax(0, 1fr); gap: 20px; align-items: start}
+.method-index, .method-article {background: white; border: 1px solid #dedfda; border-radius: 9px}
+.method-index {display: grid; gap: 2px; position: sticky; top: 15px; padding: 14px}
+.method-index h2 {font-size: 13px; margin: 0 7px 7px; font-weight: 600; color: #5c6876}
+.method-index a {padding: 6px 7px; border-radius: 5px; text-decoration: none; font-size: 14px; color: #364150}
+.method-index a:hover, .method-index a:focus-visible {background: #edf2f8; color: #335c89}
+.method-index small {display: inline; margin-left: 3px; color: #8b531c; font-size: 11px}
+.method-article {min-width: 0; max-width: 100%; padding: 0 clamp(16px, 2.5vw, 32px)}
+.method-article section {padding: 22px 0; border-bottom: 1px solid #e3e6ea; scroll-margin-top: 16px}
+.method-article section:last-child {border-bottom: 0}
+.method-article section h2 {margin: 0 0 12px; font-size: 21px; line-height: 1.35; letter-spacing: -.015em}
+.method-article section > p, .method-article section > details {max-width: 83ch}
+.method-article p {margin: 9px 0}
+.method-article .equation {
+  background: #f4f6f9;
+  color: #273649;
+  border-left: 3px solid #b2c3d8;
+  padding: 9px 14px;
+  font: italic clamp(17px, 2vw, 21px)/1.5 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+.annotation, .method-article small {color: #566271}
+.method-article small {display: block; font-size: 14px}
+.method-article a, .proof summary, .example summary {font-size: 14px}
+.proof, .example {margin: 10px 0}
+.proof summary, .example summary {cursor: pointer; color: #365c89}
+details[open] > summary {margin-bottom: 6px}
+.example img {display: block; max-width: 100%; max-height: 330px; object-fit: contain; margin: 9px 0}
+.example a {margin-right: 14px}
+@media (max-width: 800px) {
+  .method-heading {margin: 22px 0 16px}
+  .method-layout {grid-template-columns: minmax(0,1fr); gap: 12px}
+  .method-index {position: static; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 12px}
+  .method-index h2 {grid-column: 1/-1}
+  .method-index a {padding: 4px 7px}
+  .method-article section {padding: 18px 0}
+}
+@media (max-width: 650px) {main {padding-inline: 16px}}
+@media (prefers-reduced-motion: reduce) {html {scroll-behavior: auto}}

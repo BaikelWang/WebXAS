@@ -22,12 +22,14 @@ SUPPORTED_OPERATIONS = {
 class AnalysisIntent(Contract):
     task: Literal['process', 'xanes', 'exafs', 'series', 'plot'] = 'process'
     requested_operations: list[AnalysisOperation] | None = Field(default=None, max_length=2)
-    dataset_ids: list[EntityId] = Field(min_length=1, max_length=64)
+    dataset_ids: list[EntityId] = Field(min_length=1, max_length=65)
     reference_ids: list[EntityId] = Field(default_factory=list, max_length=8)
     model_id: EntityId | None = None
     model_recipe_id: EntityId | None = None
     conditions: dict[str, JsonValue] = Field(default_factory=dict)
     processing_overrides: dict[str, JsonValue] = Field(default_factory=dict)
+    guided_version: Literal[2] | None = Field(default=None, exclude_if=lambda v: v is None)
+    dataset_overrides: dict[EntityId, dict[str, JsonValue]] = Field(default_factory=dict, exclude_if=lambda v: not v)
     calibration_ids: dict[EntityId, EntityId] = Field(default_factory=dict)
     decomposition_window_eV: list[float] | None = Field(default=None,min_length=2,max_length=2,exclude_if=lambda v:v is None)
     decomposition_components: int = Field(default=2,ge=1,le=8,exclude_if=lambda v:v==2)
@@ -44,12 +46,21 @@ class AnalysisIntent(Contract):
                 raise ValueError('Requested operations must be unique.')
             if set(self.requested_operations) - set(SUPPORTED_OPERATIONS[self.task]):
                 raise ValueError('The selected task does not support these operations.')
+        target=self.lcf.get('target_reference_id')
+        if target is not None and target not in self.reference_ids:
+            raise ValueError('要核实的组分必须属于所选参考谱。')
         if len(set(self.dataset_ids)) != len(self.dataset_ids):
             raise ValueError('Selected sample datasets must be unique.')
         if len(set(self.reference_ids)) != len(self.reference_ids):
             raise ValueError('Selected reference datasets must be unique.')
         if set(self.dataset_ids) & set(self.reference_ids):
             raise ValueError('A sample cannot also be its own LCF reference.')
+        for fields in self.dataset_overrides.values():
+            allowed = {'e0','pre1','pre2','norm1','norm2','nnorm','rbkg','bkg_kweight','kmin','kmax','dk','kweight'}
+            if set(fields)-allowed or any(isinstance(value,bool) or not isinstance(value,(int,float)) for value in fields.values()):
+                raise ValueError('逐谱覆盖仅接受当前支持的数值处理参数。')
+        if set(self.dataset_overrides) - set(self.dataset_ids + self.reference_ids):
+            raise ValueError('逐谱参数必须属于已选样品或参考谱。')
         if set(self.calibration_ids) - set(self.dataset_ids + self.reference_ids):
             raise ValueError('Energy calibrations must belong to selected inputs.')
         return self
@@ -65,6 +76,23 @@ def effective_operations(intent):
     if intent.task == 'exafs' or (intent.task == 'series' and (intent.model_id or intent.model_recipe_id)):
         operations.append('structural_fit')
     return operations
+
+
+def normalization_limit(intent, check):
+    """Return the scientific restriction for a guided or saved weak-step assessment."""
+    if not check or intent.task == 'plot':
+        return None
+    if check.get('status') == 'unresolved':
+        return 'normalization_unresolved', check['summary']
+    if check.get('status') in ('local_only', 'descriptive_only') and (intent.task in ('exafs', 'series') or effective_operations(intent)):
+        return 'normalization_scope', '这条弱谱仅支持局部近边描述。请使用具有稳定归一化阶跃的谱做定量或跨谱比较。'
+    return None
+
+
+def independent_processing_batch(intent):
+    return (intent.task == 'process' and len(intent.dataset_ids) > 1 and not intent.reference_ids
+            and not intent.series.get('merge_repeats') and not intent.conditions.get('reference_calibration')
+            and not intent.conditions.get('geometry_controls') and not intent.use_existing_processing)
 
 
 def normalize_intent(value):
@@ -103,6 +131,8 @@ def normalize_intent(value):
         data['reference_ids'], data['lcf'] = [], {}
         if isinstance(data.get('calibration_ids'), dict):
             data['calibration_ids'] = {k: v for k, v in data['calibration_ids'].items() if k not in removed}
+        if isinstance(data.get('dataset_overrides'), dict):
+            data['dataset_overrides'] = {k: v for k,v in data['dataset_overrides'].items() if k not in removed}
         for key in ('reference_applicability_confirmed', 'reference_applicability_note'):
             conditions.pop(key, None)
     if not fit_enabled:
@@ -124,6 +154,7 @@ def normalize_intent(value):
             conditions.pop(key, None)
     if task == 'plot':
         conditions, series = {}, {}
+        data.pop('dataset_overrides', None)
         data['calibration_ids'], data['processing_overrides'] = {}, {}
     data['conditions'], data['series'] = conditions, series
     return AnalysisIntent.model_validate(data)
@@ -176,6 +207,7 @@ class WorkflowResult(Contract):
     processing_ids: list[EntityId] = Field(default_factory=list)
     decisions: list[AnalysisDecision] = Field(default_factory=list)
     issues: list[AnalysisIssue] = Field(default_factory=list)
+    quality_assessments: list[dict[str, JsonValue]] = Field(default_factory=list, exclude_if=lambda v:not v)
     features: list[dict[str, JsonValue]] = Field(default_factory=list)
     lcf_results: list[dict[str, JsonValue]] = Field(default_factory=list)
     preedge_results: list[dict[str, JsonValue]] = Field(default_factory=list, exclude_if=lambda value:not value)
@@ -184,6 +216,7 @@ class WorkflowResult(Contract):
     series: dict[str, JsonValue] = Field(default_factory=dict)
     steps: list[dict[str, JsonValue]] = Field(default_factory=list)
     provenance: dict[str, JsonValue] = Field(default_factory=dict)
+    knowledge_context: dict[str, JsonValue] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 def read_workflows(project):

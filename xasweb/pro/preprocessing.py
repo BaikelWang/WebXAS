@@ -48,7 +48,7 @@ def validate_noise(store,project_id,noise,processing_id,k_size=None):
     return NoiseSpec.model_validate(value)
 
 
-def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibration_id=None,noise=None,*,normalization_only=False):
+def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibration_id=None,noise=None,*,normalization_only=False,pre_only=None):
     project=store.read(project_id)
     dataset=next((x for x in project.datasets if x.id==dataset_id),None)
     if dataset is None:
@@ -72,7 +72,7 @@ def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibr
             raise ProjectError('header_identity_conflict','元素/吸收边与文件头声明冲突，请修正或记录覆盖理由。',dataset_id)
     if dataset.kind=='chi' and 'chi_weighting_requires_verification' in dataset.metadata.get('import_analysis_blockers',[]) and dataset.metadata.get('input_kweight_confirmed') is not True:
         raise ProjectError('chi_weight_unconfirmed','请明确确认输入 chi(k) 的 k 权重。',dataset_id)
-    table,header=parse_ascii(raw)
+    table,header=parse_ascii(raw,preview=mask is not None)
     selected=np.ones(len(table),dtype=bool) if mask is None else np.asarray(mask)
     if selected.dtype.kind!='b' or selected.shape!=(len(table),):
         raise ProjectError('invalid_mask','掩码必须为与原始点数等长的布尔数组。')
@@ -82,7 +82,8 @@ def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibr
     columns=[mapping.energy,mapping.signal]+([mapping.reference] if mapping.mode!='mu' else [])
     if len(set(columns))!=len(columns) or max(columns)>=table.shape[1]:
         raise ProjectError('invalid_mapping','列映射无效。',dataset_id)
-    if not np.isfinite(table).all() or np.any(np.diff(table[:,mapping.energy])<=0):
+    coord=table[:,mapping.energy]
+    if not np.isfinite(table[selected][:,columns]).all() or np.any(np.diff(coord[np.isfinite(coord)])<=0):
         raise ProjectError('invalid_grid','原始横坐标必须严格递增，且数值必须有限；请显式修正输入。',dataset_id)
     filtered=table[selected]
     user_parameters=Parameters.model_validate(parameters.model_dump() if hasattr(parameters,'model_dump') else parameters or {})
@@ -96,13 +97,34 @@ def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibr
             raise ProjectError('calibration_edge','校准元素和吸收边与数据不一致。',dataset_id)
         resolved['energy_shift']+=calibration.value
     warnings=[]
-    if dataset.kind=='mu':
+    science_metadata={}
+    if pre_only is not None:
+        if dataset.kind!='mu' or not normalization_only:
+            raise ProjectError('descriptive_scope','原信号描述需要单条吸收谱与已验证的近边设置。',dataset_id)
+        energy,mu,definition=construct_mu(raw,mapping,resolved['energy_shift'],table_header=(filtered,header))
+        pre=pre_only['offset']+pre_only['slope']*energy
+        arrays={'energy':energy,'mu':mu,'pre_edge':pre,'pre_subtracted':mu-pre}
+        calls=[{'operation':'pre_edge_line','arguments':dict(pre_only)}]
+        metrics={'e0_eV':float(resolved['e0'])}
+        science_metadata['selected_channel_formula']=definition['formula']
+    elif dataset.kind=='mu':
         text='\n'.join(header)+'\n'+'\n'.join(' '.join(format(x,'.17g') for x in row) for row in filtered)
-        result=analyze(AnalysisRequest(filename=dataset.filename,raw_text=text,mapping=mapping,parameters=Parameters.model_validate(resolved)),
+        engine_mapping=mapping
+        if not np.isfinite(filtered).all():
+            # Non-finite unused detector channels must not remove valid measurements.
+            energy,mu,definition=construct_mu(raw,mapping,table_header=(filtered,header))
+            from ..models import Mapping
+            text='\n'.join(f'{e:.17g} {v:.17g}' for e,v in zip(energy,mu))
+            engine_mapping=Mapping(energy=0,signal=1,mode='mu',energy_unit='eV')
+            science_metadata['selected_channel_formula']=definition['formula']
+        result=analyze(AnalysisRequest(filename=dataset.filename,raw_text=text,mapping=engine_mapping,parameters=Parameters.model_validate(resolved)),
                        normalization_only=normalization_only)
         arrays=result['arrays'];warnings=list(result['warnings'])
         calls=[{'operation':name,'arguments':value} for name,value in result['resolved_calls'].items()]
         metrics=result['metrics']
+        scaling=result['background_details'].get('input_scaling')
+        if scaling is not None:
+            science_metadata['autobk_input_scaling']=scaling
     else:
         if normalization_only:
             raise ProjectError('xanes_requires_mu', 'XANES 归一化需要 μ(E)。', dataset_id)
@@ -139,12 +161,14 @@ def process_dataset(store,project_id,dataset_id,parameters=None,mask=None,calibr
         engine_versions={'xraylarch':'2026.3.1'},resolved_calls=calls,warnings=warnings,
         metadata={'metrics':metrics,'normalization_only':normalization_only,'effective_energy_shift_eV':resolved['energy_shift'],'source_sha256':dataset.raw_file.sha256,
                   'input_mapping':dataset.mapping.model_dump(mode='json'),'input_kind':dataset.kind,
-                  'input_kweight':dataset.metadata.get('input_kweight',0)})
+                  'input_kweight':dataset.metadata.get('input_kweight',0), **science_metadata})
 
 
 def commit_processing(store,project_id,processing,expected_revision):
     project=store.read(project_id)
     value=project.model_dump(mode='json');value['processing'].append(processing.model_dump(mode='json'))
+    if not processing.metadata.get('automation_sensitivity'):
+        value['metadata'].setdefault('active_processing_ids', {})[processing.dataset_id] = processing.id
     return store.save(Project.model_validate(value),expected_revision)
 
 

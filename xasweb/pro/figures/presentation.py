@@ -1,6 +1,7 @@
 """Brief display text derived only from a delivery's recorded evidence."""
 from __future__ import annotations
 import re
+from ..reference_transfer import library_projection_only
 
 
 def brief_insight(insight, family, method=None):
@@ -104,8 +105,17 @@ def brief_insight(insight, family, method=None):
         if settings.get('nleg', 0) > 2:
             notices.append('多重散射路径长不等于单根键长。')
     elif family == 'F09':
-        keys = [{**m, 'label': m['label'].replace('参考组分系数', '参考系数')} for m in rows if '参考组分系数' in m.get('label', '')]
-        notices.append('系数取决于参考谱与约束，不直接等同含量或价态。')
+        transfer = settings.get('reference_transfer') or {}
+        if transfer.get('status') == 'outside_transfer_bound':
+            summary = '实测谱超出参比转移误差范围。'
+            keys = [selected('最小能量积分 RMS', '实测残差 RMS'),
+                    selected('已声明的 RMS 上限', '参比误差上限')]
+        elif library_projection_only(settings):
+            summary = '参比系数仅描述投影，请核查参比和测量条件。'
+            keys = [selected('有符号解最小系数', '有符号解最小系数')]
+        else:
+            keys = [{**m, 'label': m['label'].replace('参考组分系数', '参考系数')} for m in rows if '参考组分系数' in m.get('label', '')]
+            notices.append('系数取决于参考谱与约束，不直接等同含量或价态。')
     elif family == 'F10':
         summary = '按记录状态比较；缺失结果不补值。'
         if settings.get('conditional_error_notice'):

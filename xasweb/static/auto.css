@@ -18,3 +18,10 @@ header nav{flex-wrap:wrap}
 .figure-source>summary{color:#496059}
 .figure-open:focus-visible,nav a:focus-visible{outline:2px solid #466b60;outline-offset:3px}
 @media(max-width:620px){header nav{gap:6px 10px}.figure-footer{align-items:flex-start;gap:12px}.figure-source pre{white-space:pre-wrap;overflow-wrap:anywhere}.figure-analysis .metrics{flex-wrap:wrap}}
+
+.knowledge-run-evidence:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; padding:11px 14px;
+  margin:0 0 12px; background:#edf3ee; border-left:3px solid #396451; border-radius:4px;
+  color:#294b3d; font-size:.9rem;
+}
+.knowledge-run-evidence a {color:#285640;text-underline-offset:3px;}

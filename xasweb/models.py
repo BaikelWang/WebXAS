@@ -28,6 +28,7 @@ class Parameters(CheckedModel):
     rbkg: float = Field(default=1, ge=0.3, le=2.5)
     bkg_kweight: int = Field(default=1, ge=0, le=3)
     bkg_kmax: float | None = Field(default=None, gt=0, le=100)
+    bkg_input_scale: Literal["unit_edge_step"] | None = Field(default=None, exclude_if=lambda value: value is None)
     bkg_nclamp: int = Field(default=2, ge=0, le=32, exclude_if=lambda value: value == 2)
     bkg_clamp_lo: float = Field(default=1, ge=0, le=100, exclude_if=lambda value: value == 1)
     bkg_clamp_hi: float = Field(default=1, ge=0, le=100, exclude_if=lambda value: value == 1)

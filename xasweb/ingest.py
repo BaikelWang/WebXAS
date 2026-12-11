@@ -52,8 +52,8 @@ def parse_ascii(raw_text: str, *, preview: bool = False):
     return table, header
 
 
-def construct_mu(raw_text: str, mapping: Mapping, energy_shift=0):
-    table, header = parse_ascii(raw_text)
+def construct_mu(raw_text: str, mapping: Mapping, energy_shift=0, *, table_header=None):
+    table, header = parse_ascii(raw_text) if table_header is None else table_header
     from .import_formats import column_labels
     labels = column_labels(header, table.shape[1])
     if mapping.energy < len(labels) and labels[mapping.energy].lower() == 'k':

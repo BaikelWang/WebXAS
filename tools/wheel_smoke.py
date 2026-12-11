@@ -17,6 +17,25 @@ import httpx
 from fetch_test_inputs import fetch, ZNSE, ROOT
 
 
+# Close the installed server via stdin so a Windows venv launcher also waits
+# for its underlying interpreter before TemporaryDirectory is removed.
+SERVER_PROGRAM = """
+import sys
+from threading import Thread
+
+import uvicorn
+
+server = uvicorn.Server(uvicorn.Config("xasweb.app:app", host="127.0.0.1", port=int(sys.argv[1])))
+
+def stop_on_eof():
+    sys.stdin.buffer.read()
+    server.should_exit = True
+
+Thread(target=stop_on_eof, daemon=True).start()
+server.run()
+"""
+
+
 def check_server(client, raw):
     health = client.get('/api/health').raise_for_status().json()
     assert health['application_version'] == version('xasweb-pilot')
@@ -25,6 +44,7 @@ def check_server(client, raw):
     closure = client.get('/static/validation-closure.json').raise_for_status().json()
     assert not closure['Fe']['physical_gate_pass'] and not closure['Cu10K']['overall_pass']
     assert closure['KEK']['overall_pass'] and closure['NIMS']['overall_pass']
+    assert client.get('/api/knowledge/entries').raise_for_status().json()['items']
     manifest = client.get('/validation/manifest.json').raise_for_status().json()
     assert len(manifest['figures']) == 8
     for record in manifest['figures']:
@@ -63,8 +83,8 @@ def main():
         env['XASWEB_RUNTIME_ROOT'] = directory
         env['PYTHONUTF8'] = '1'
         with tempfile.TemporaryFile() as output:
-            server = subprocess.Popen([sys.executable,'-m','uvicorn','xasweb.app:app',
-                '--host','127.0.0.1','--port',str(port)],cwd=directory,env=env,stdout=output,stderr=output)
+            server = subprocess.Popen([sys.executable, '-c', SERVER_PROGRAM, str(port)],
+                cwd=directory, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
             try:
                 with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=45,trust_env=False) as client:
                     for _ in range(180):
@@ -79,7 +99,7 @@ def main():
                         time.sleep(.5)
                     print(json.dumps(check_server(client,raw),indent=2))
             finally:
-                server.terminate()
+                server.stdin.close()
                 try:
                     server.wait(timeout=20)
                 except subprocess.TimeoutExpired:

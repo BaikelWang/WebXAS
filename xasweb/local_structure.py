@@ -2,8 +2,9 @@
 
 No specimen catalog, saved fit, or example identity is consulted.
 """
-from xasweb import _runtime
 from pathlib import Path
+
+from xasweb import _runtime
 import hashlib
 import json
 import math
@@ -281,6 +282,9 @@ def evaluate_structure(k, chi, context, supports, fft):
     from .screening_models import MODES, mode_for, reference_candidates, rereference_candidate
     context = {**context, 'edge':normalize_edge(context.get('edge'))}
     base = dict(policy=POLICY, status='unresolved', context=context, candidates=[], fit=None, fits=[],
+        model_selection_evidence={'candidate_scope': 'first_peak_single_scattering',
+                                  'statistics_domain': 'in_sample', 'held_out_prediction': 'not_evaluated',
+                                  'unique_structure': False},
         modes=[dict(mode, status='pending') for mode in MODES],
         template_assessment=[dict(t, status='missing_qualified_paths') for t in TEMPLATES],
         unresolved_parameters=['N','R','sigma_squared','energy_shift','uncertainties'],

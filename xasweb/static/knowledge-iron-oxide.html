@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>这个参考谱能用来定量吗？ · WebXAS</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/knowledge.css?v=iron1">
+<link rel="stylesheet" href="/static/platform.css?v=studio1">
+<link rel="stylesheet" href="/static/knowledge-iron-oxide.css?v=blind2">
+<link rel="stylesheet" href="/static/knowledge-iron-references.css?v=4">
+<script src="/static/knowledge-iron-oxide.js?v=tailings1" defer></script>
+<script src="/static/knowledge-iron-ore.js?v=1" defer></script>
+<script src="/static/knowledge-iron-tailings.js?v=1" defer></script>
+<script src="/static/knowledge-iron-batch2.js?v=1" defer></script>
+<script src="/static/knowledge-iron-scored.js?v=1" defer></script>
+<script src="/static/knowledge-iron-references.js?v=4" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">跳至正文</a>
+<header class="platform-header"><div class="platform-bar">
+<a class="platform-brand" href="/auto?view=home"><img src="/static/favicon.svg" width="30" height="30" alt="">WebXAS</a>
+<nav class="platform-nav" aria-label="主导航"><a href="/auto?view=home">工作台首页</a><a href="/demos">示例</a><a href="/knowledge" aria-current="page">知识库</a><a href="/methods">算法原理</a></nav>
+<a id="volume-shortcut" class="library-volume-jump" href="/knowledge#volume-directory">八卷目录</a></div></header>
+<main class="shell" id="main-content">
+  <section class="intro">
+    <p class="eyebrow"><a href="/knowledge">知识图书馆</a> <span aria-hidden="true">/</span> XANES 与参考分析</p>
+    <h1>这个参考谱能用来定量吗？</h1>
+    <p>用同一条 Fe K 边实测谱，更换两组参考。沿着论文、谱和复算结果，判断什么结论可以报告。</p>
+  </section>
+  <nav class="tabs" aria-label="专题阅读导航">
+    <a href="#read" data-tab="read" aria-current="page">阅读原文</a>
+    <a href="#spectra" data-tab="spectra">核对谱与条件</a>
+    <a href="#results" data-tab="results">比较复算结果</a>
+    <a href="#blind" data-tab="blind">独立盲测</a>
+    <a href="#references" data-tab="references">参考谱库</a>
+  </nav>
+  <section id="read" class="pane" aria-label="阅读原文">
+    <div class="reading">
+      <article class="paper card">
+        <header class="paper-title">
+          <div><h2>Praetz 等 · PLOS One</h2><p id="page-label">第 10 页 · Table 1</p></div>
+          <a id="paper-link" href="/api/knowledge/cases/iron-oxide/assets/praetz2025.pdf#page=10" target="_blank" rel="noopener">打开 PDF ↗</a>
+        </header>
+        <div class="page-selector" aria-label="原文快速跳页"><button type="button" data-page="8" aria-pressed="false">样品 p.8</button><button type="button" data-page="10" aria-pressed="true">称量 p.10</button><button type="button" data-page="12" aria-pressed="false">方法 p.12</button></div>
+        <a id="page-open" href="/api/knowledge/cases/iron-oxide/assets/praetz2025.pdf#page=10" target="_blank" rel="noopener"><img id="paper-page" src="/api/knowledge/cases/iron-oxide/assets/paper-page-10.png" alt="原论文第 10 页，Table 1 称量比例"></a>
+      </article>
+      <aside class="notes">
+        <h2>阅读批注</h2>
+        <div class="note">
+          <button type="button" data-page="10" aria-pressed="true">第 10 页 · 称量依据</button>
+          <p>Table 1 的名义 30/70 配方，经杂质校正，赤铁矿占两相总质量的 <strong>31.8 wt%</strong>。</p>
+          <p><a href="/api/knowledge/cases/iron-oxide/assets/praetz2025-si.pdf#page=9" target="_blank" rel="noopener">补充表 S5（第 9 页）</a>列赤铁矿原料 0.3180 g，<a href="https://doi.org/10.5281/zenodo.14959531" target="_blank" rel="noopener">Zenodo v2 记录</a>列 0.31380 g。两处均报告校正值 31.8 wt%，本例采用作者报告值。</p>
+        </div>
+        <div class="note">
+          <button type="button" data-page="8" aria-pressed="false">第 8 页 · 样品与参考</button>
+          <p>先辨认赤铁矿和磁铁矿，并按实际制样与采集条件选择参考。</p>
+        </div>
+        <div class="note">
+          <button type="button" data-page="12" aria-pressed="false">第 12 页 · 模型混合物拟合</button>
+          <p>原作者对模型混合物采用相对吸收边 −10 至 +320 eV 的窗口。Table 1 给出的胶带测定值为 25.4 ± 0.6 wt%。本专题单列 WebXAS 的处理与结果。</p>
+        </div>
+        <a class="next" href="#spectra">查看两组实验谱 →</a>
+        <p class="credit">Praetz 等，2025。原文采用 CC BY 4.0。<a href="https://doi.org/10.1371/journal.pone.0323678" target="_blank" rel="noopener">出版页</a></p>
+      </aside>
+    </div>
+  </section>
+  <section id="spectra" class="pane" aria-label="核对谱与条件" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <h2>同一个目标样，两个参考组</h2>
+        <p>目标样为 30/70 胶带混合物的 Fe K 边透射谱。称量值来自原文。两个候选组都含赤铁矿和磁铁矿。</p>
+        <table>
+          <caption>对照的实验事实</caption>
+          <thead><tr><th scope="col">条件</th><th scope="col">同批胶带</th><th scope="col">SPring-8 外部标准</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">组成</th><td>赤铁矿、磁铁矿</td><td>赤铁矿、磁铁矿</td></tr>
+            <tr><th scope="row">来源</th><td>与目标样同一记录、同批条件</td><td>MDR 两条独立设施记录</td></tr>
+            <tr><th scope="row">信号</th><td>透射强度，ln(I₀/Iₜ)</td><td>能量和吸收信号</td></tr>
+            <tr><th scope="row">可比依据</th><td>按原作者制样口径核对；有称量可复核</td><td>本例未建立共同绝对能标、同等分辨率和制样的转移证据</td></tr>
+          </tbody>
+        </table>
+        <a class="next" href="#results">查看两次复算 →</a>
+      </article>
+      <aside class="notes">
+        <h2>原始数据</h2>
+        <ul class="links">
+          <li><a href="https://doi.org/10.5281/zenodo.14959531" target="_blank" rel="noopener">胶带数据与同批参考 ↗</a></li>
+          <li><a href="https://doi.org/10.48505/nims.2023" target="_blank" rel="noopener">NIMS 赤铁矿 ↗</a></li>
+          <li><a href="https://doi.org/10.48505/nims.2084" target="_blank" rel="noopener">NIMS 磁铁矿 ↗</a></li>
+          <li><a href="/api/knowledge/cases/iron-oxide/assets/curves.csv" download>下载处理曲线 CSV</a></li>
+        </ul>
+        <details class="scope-notes"><summary>原始文件与复算脚本</summary>
+          <ul class="links">
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/Praetz-v2.zip" download>Praetz v2 · 胶带原始记录 ZIP</a></li>
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/NIMS-Fe2O3.txt" download>NIMS 赤铁矿原始谱</a></li>
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/NIMS-Fe3O4.txt" download>NIMS 磁铁矿原始谱</a></li>
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/replay.py" download>独立复算脚本</a></li>
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/three-weighings.csv" download>三种配方的称量与出处</a></li>
+            <li><a href="/api/knowledge/cases/iron-oxide/assets/data_dictionary_v2.txt" download>Zenodo v2 数据字典</a></li>
+          </ul>
+        </details>
+        <section class="rule" id="rule-applicability">
+          <h3>判断依据</h3>
+          <p>相同吸收边和相名称只是候选条件。逐项核对共同能标、采集分辨率、制样和能区覆盖，再用独立称量检验偏差。缺少可比性证据时，系数只描述参考谱组合与样品谱的接近程度。</p>
+          <a href="#read" data-open-page="12">回到原文方法段 →</a>
+        </section>
+      </aside>
+    </div>
+  </section>
+  <section id="results" class="pane" aria-label="比较复算结果" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <p class="eyebrow">归档复算 · 两组对照</p><h2>同一算法，更换参考谱</h2>
+        <p>冻结能量窗 7102–7432 eV，两相系数非负且和为 1，前处理和目标谱固定。图和数值来自已归档复算。</p>
+        <div class="switch" role="group" aria-label="选择参考组">
+          <button type="button" data-run="paired" aria-pressed="true">同批胶带</button>
+          <button type="button" data-run="mdr" aria-pressed="false">SPring-8 外部标准</button>
+        </div>
+        <p id="data-status" role="status">正在读取归档数值…</p><button type="button" id="retry-data" hidden>重新读取</button>
+        <div class="metrics" aria-live="polite">
+          <div><span>称量值</span><strong id="truth"></strong></div>
+          <div><span id="converted-label">条件换算</span><strong id="converted"></strong></div>
+          <div><span>与称量值之差</span><strong id="error"></strong></div>
+        </div>
+        <p id="scope-label" class="scope"></p>
+        <p id="interpretation"></p>
+        <figure><img id="run-plot" hidden alt="同批谱的目标谱、拟合曲线和残差"><figcaption id="plot-caption"></figcaption></figure>
+        <details><summary>查看计算量、单位与换算式</summary>
+          <p id="run-details"></p>
+          <p>令 c 为赤铁矿光谱系数。按两相每个 Fe 原子对应的式量换算，赤铁矿的质量分数为
+          w = (c × 159.687/2) ÷ [c × 159.687/2 + (1 − c) × 231.531/3]。只有系数能代表两相吸收 Fe 的比例时，100w 才有 wt% 的组成含义。</p>
+        </details>
+        <p class="inline-links"><a href="/api/knowledge/cases/iron-oxide/assets/curves.csv" download>下载曲线 CSV</a><a href="/api/knowledge/cases/iron-oxide" download="case.json">下载复算记录 JSON</a></p>
+      </article>
+      <aside class="notes">
+        <h2>亲自在工作台复算</h2>
+        <p>按当前参考组建立独立项目。配置页会载入目标谱、两条参考和冻结窗口，点击“分析近边谱”后生成本次结果。</p>
+        <button class="next" id="workbench" type="button" disabled>打开工作台配置</button>
+        <p id="launch-status" role="status"></p>
+        <h3>回看依据</h3>
+        <p><a id="back-rule" href="#rule-applicability">回到参考谱判断规则 →</a></p>
+        <p><a href="#read" data-open-page="10">回到称量原文 →</a></p>
+        <details class="scope-notes"><summary>能外推到其他配比吗？</summary>
+          <p>同批还有 50.6 和 70.5 wt% 两个称量样品。70.5 wt% 一例超过原门槛，同批定量的结论仍须逐样检验。</p>
+        </details>
+      </aside>
+    </div>
+  </section>
+
+  <section id="blind" class="pane" aria-label="铁氧化物独立盲测" hidden>
+    <div class="content-grid">
+      <article class="card bodycard">
+        <p class="eyebrow">Chen 等 · 独立实验批次</p>
+        <h2>磁铁矿信号盲测</h2>
+        <p>用 9 条实测 Fe K 边谱复算。计算前封存磁性测量对照和判定阈值，得到预测后再揭晓样品。</p>
+        <p class="inline-links"><a href="#blind-batch2">第二批铁箔校准 ↓</a><a href="#blind-batch3">第三批 XRD 计分 ↓</a></p>
+        <p id="blind-status" role="status">正在读取盲测结果…</p>
+        <div id="blind-content" hidden>
+          <div class="metrics" aria-live="polite">
+            <div><span>独立磁性阳性</span><strong id="blind-positive"></strong></div>
+            <div><span>同线站识别</span><strong id="blind-primary"></strong></div>
+            <div><span>跨线站识别</span><strong id="blind-secondary"></strong></div>
+          </div>
+          <p id="blind-note"></p>
+          <figure>
+            <img src="/api/knowledge/cases/iron-oxide/blind/download/reference-envelope.png" loading="lazy" alt="实测谱与两组参考谱的逐能量范围">
+            <figcaption>同线站参考在 7130 eV 低于实测谱，跨线站参考在 7120 eV 高于实测谱。非负且和为 1 的拟合无法越过参考范围。</figcaption>
+          </figure>
+          <div class="blind-scroll" tabindex="0" role="region" aria-label="逐样盲测结果">
+            <table>
+              <thead><tr><th>盲样</th><th>独立证据</th><th>同线站</th><th>跨线站</th></tr></thead>
+              <tbody id="blind-rows"></tbody>
+            </table>
+          </div>
+          <p><small>表中数值为磁铁矿参考谱系数，范围 0–1。独立表征支持相存在的核对，系数不用于估算含量。</small></p>
+          <p class="inline-links"><a href="/api/knowledge/cases/iron-oxide/blind/download/blind-comparison.csv" download>下载逐样结果 CSV</a><a href="/api/knowledge/cases/iron-oxide/blind/download/blind-evidence.zip" download>下载盲测与复算证据</a></p>
+        </div>
+      </article>
+      <aside class="notes">
+        <h2>在工作台复算</h2>
+        <div class="blind-controls">
+          <label for="blind-sample">盲样</label><select id="blind-sample" disabled></select>
+          <label for="blind-reference">参考谱</label>
+          <select id="blind-reference"><option value="BSRF_1W1B">BSRF 1W1B · 同线站</option><option value="KEK_PF_12C">KEK-PF 12C · 跨线站</option></select>
+          <button class="next" id="blind-replay" type="button" disabled>打开工作台配置 →</button>
+        </div>
+        <p id="blind-open-status" role="status"></p>
+        <section id="blind-method">
+          <h3>怎样判定</h3>
+          <p>沿用作者归一化谱。以 7102–7192 eV 拟合四条参考谱，系数非负、和为 1，保留原能标。</p>
+          <p>磁铁矿系数至少为 0.20，且拟合通过残差、参考谱共线性及窗口敏感性检查时，记为检出。</p>
+        </section>
+        <section id="blind-sources">
+          <h3>独立表征出处</h3>
+          <p id="blind-locator"></p>
+          <p><a href="https://doi.org/10.1016/j.gca.2026.09.015" target="_blank" rel="noopener">Chen 等原论文 ↗</a></p>
+          <p><a id="blind-supplement" hidden href="https://doi.org/10.1016/j.gca.2026.09.015" target="_blank" rel="noopener">独立磁性测量补充资料 ↗</a></p>
+          <p><a href="https://doi.org/10.17632/mrpxgpb9wh.1" target="_blank" rel="noopener">作者公开的实测谱与参考谱 ↗</a></p>
+        </section>
+      </aside>
+    </div>
+  <section id="blind-batch2" class="batch2-block" aria-labelledby="batch2-heading">
+    <div class="content-grid">
+      <article class="card bodycard">
+        <p class="eyebrow">第二批 · 铁箔校准 · 微区实测</p>
+        <h2 id="batch2-heading">校准以后，参考谱够用吗？</h2>
+        <p>Felipe 等的同一化石牙样品含 3 个 Fe K 边微区和 5 条扫描。用本次机时的两次铁箔校准，对比纯荧光参考和加入透射参考后的拟合。</p>
+        <div class="blind-scroll" role="region" aria-label="三批盲测对照" tabindex="0">
+          <table>
+            <thead><tr><th>盲测批次</th><th>独立证据</th><th>WebXAS 结论</th></tr></thead>
+            <tbody>
+              <tr><td>第一批 · Chen 等</td><td>2 例按条件匹配的磁性阳性</td><td>两组参考各 0 检出、2 暂不判定</td></tr>
+              <tr><td>第二批 · Felipe 等</td><td>拉曼与 TEM 覆盖样品区域，0 例能与 XANES 逐点配对</td><td id="batch2-comparison">加载中…</td></tr>
+              <tr><td>第三批 · Hu 等</td><td>同组固相粉末 XRD</td><td id="batch3-comparison">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="batch2-status" role="status">正在读取封存结果…</p>
+        <div id="batch2-content" hidden>
+          <div class="metrics">
+            <div><span>实测微区</span><strong>3</strong></div>
+            <div><span>名义铁箔修正</span><strong id="batch2-offset"></strong></div>
+            <div><span>可逐点评分</span><strong>0 / 3</strong></div>
+          </div>
+          <figure>
+            <img src="/api/knowledge/cases/iron-oxide/blind-batch2/download/blind-batch2-plot.png" loading="lazy" alt="盲样 T02 的归一化实测谱与两组参考投影">
+            <figcaption>盲样 T02 的实测谱与两组约束投影。阴影内为预登记的 7110–7150 eV 比较窗口。</figcaption>
+          </figure>
+          <div class="blind-scroll" role="region" aria-label="逐微区残差和判定" tabindex="0">
+            <table>
+              <thead><tr><th>微区</th><th>同模式归一化 RMS</th><th>加入透射归一化 RMS</th><th>判定</th></tr></thead>
+              <tbody id="batch2-rows"></tbody>
+            </table>
+          </div>
+          <p id="batch2-note"></p>
+          <p class="inline-links"><a href="/api/knowledge/cases/iron-oxide/blind-batch2/download/blind-batch2.csv" download>下载逐微区对比 CSV</a><a href="/api/knowledge/cases/iron-oxide/blind-batch2/download/blind-batch2-evidence.zip" download>下载原谱、铁箔与盲测记录</a></p>
+        </div>
+      </article>
+      <aside class="notes">
+        <h2>重跑第二批</h2>
+        <div class="blind-controls">
+          <label for="batch2-sample">微区</label><select id="batch2-sample" disabled></select>
+          <label for="batch2-reference">参考组</label>
+          <select id="batch2-reference"><option value="matched">同模式 · 荧光参考</option><option value="mixed">敏感性对照 · 加入透射</option></select>
+          <button class="next" id="batch2-replay" type="button" disabled>打开工作台配置 →</button>
+        </div>
+        <p id="batch2-open-status" role="status"></p>
+        <section id="blind-batch2-method">
+          <h3>铁箔与分析窗口</h3>
+          <p id="batch2-foil"></p>
+          <p>平均校准量作用于本批输入，保留原样品边位差异。两组使用相同的 7110–7150 eV 窗口和非负、和为 1 的约束。</p>
+        </section>
+        <section id="blind-batch2-sources">
+          <h3>独立表征出处</h3>
+          <p>论文图 4 的拉曼与图 5 的 TEM 可作区域级对照。补充图 S10 记录 Fe K 边谱与参考谱的比较。</p>
+          <p><a href="https://doi.org/10.1038/s41598-026-75019-9" target="_blank" rel="noopener">Felipe 等原论文 ↗</a></p>
+          <p><a href="https://doi.org/10.5281/zenodo.22554443" target="_blank" rel="noopener">参比、铁箔与样品归档 ↗</a></p>
+        </section>
+      </aside>
+    </div>
+  </section>
+  <section id="blind-batch3" class="batch2-block" aria-labelledby="batch3-heading">
+    <div class="content-grid">
+      <article class="card bodycard">
+        <p class="eyebrow">第三批 · 盲测可计分</p>
+        <h2 id="batch3-heading">用同组粉末 XRD 核对候选相</h2>
+        <p>将 12 条 Fe K 边谱与同处理、同时间的固相粉末 XRD 配对。先分别锁定 XANES 方案和 XRD 判据，保存预测后再揭晓对应关系。</p>
+        <div id="batch3-content" hidden>
+          <div class="metrics">
+            <div><span>实测样品记录</span><strong id="batch3-targets"></strong></div>
+            <div><span>独立 XRD 阳性</span><strong id="batch3-eligible"></strong></div>
+            <div><span>WebXAS 检出</span><strong id="batch3-score"></strong></div>
+          </div>
+          <p id="batch3-outcome"></p>
+          <div class="blind-scroll" role="region" aria-label="独立确认阳性的盲样得分" tabindex="0">
+            <table>
+              <thead><tr><th>盲样</th><th>XRD 阳性相</th><th>WebXAS</th><th>系数</th></tr></thead>
+              <tbody id="batch3-rows"></tbody>
+            </table>
+          </div>
+          <figure>
+            <a href="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3-xrd.png" target="_blank" rel="noopener"><img src="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3-xrd.png" loading="lazy" alt="独立粉末 XRD 的两个诊断衍射峰"></a>
+            <figcaption id="batch3-xrd-caption"></figcaption>
+          </figure>
+          <figure>
+            <a href="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3-fit.png" target="_blank" rel="noopener"><img src="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3-fit.png" loading="lazy" alt="同一盲样的实测吸收与五参考谱拟合"></a>
+            <figcaption id="batch3-fit-caption"></figcaption>
+          </figure>
+          <p class="inline-links"><a href="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3.csv" download>下载全部盲样评分 CSV</a><a href="/api/knowledge/cases/iron-oxide/blind-batch3/download/blind-batch3-evidence.zip" download>下载判据、预测和 XRD 证据</a></p>
+        </div>
+        <p id="batch3-status" class="notice" role="status">正在读取封存记录…</p>
+      </article>
+      <aside class="notes">
+        <h2>重跑第三批</h2>
+        <div class="blind-controls">
+          <label for="batch3-sample">盲样</label><select id="batch3-sample" disabled></select>
+          <button class="next" id="batch3-replay" type="button" disabled>打开工作台配置 →</button>
+        </div>
+        <p id="batch3-open-status" role="status"></p>
+        <section id="blind-batch3-method">
+          <h3>XRD 阳性判据</h3>
+          <p>在远离其他候选相强峰的位置，按预登记的 ±0.18° 搜索窗找峰。至少两处不同峰各超过局部噪声的 5 倍才计为阳性。</p>
+          <h3>XANES 判定</h3>
+          <p>保留电子表格的能标和吸收强度，固定 7102–7192 eV、五条参考、非负且和为 1。通过拟合诊断后，目标相参考系数至少为 0.20 才计检出。</p>
+        </section>
+        <section id="blind-batch3-sources">
+          <h3>独立证据出处</h3>
+          <p>同一处理与时点的固相样品。数据表 Fig. S8 提供 Fe K 边谱，Fig. 2 提供粉末 XRD。带入工作台的是作者公开的处理后谱，档案未提供逐条铁箔记录。</p>
+          <p id="batch3-publication" hidden><a id="batch3-paper" target="_blank" rel="noopener">原论文 ↗</a></p>
+          <p><a href="https://doi.org/10.17632/fx9b2dysmp.1" target="_blank" rel="noopener">Fe K 边谱与同组 XRD 数据 ↗</a></p>
+        </section>
+      </aside>
+    </div>
+  </section>
+  </section>
+  <section id="references" class="pane iron-references" aria-labelledby="reference-heading" hidden>
+    <div class="content-grid">
+      <article class="card bodycard reference-study">
+        <h2 id="reference-heading">铁氧化物 Fe K 边参考谱库</h2>
+        <p>对已有 12 条 Hu 样品谱回放同一个拟合方案，比较原研究参考与 BSRF、KEK 的磁铁矿参考。两个跨来源分支各只替换磁铁矿 R03，保留其他四条参考数组和拟合设置。</p>
+        <p class="reference-limit">这次回放使用已知的 XRD 标签，沿用原盲测的样品和判据。Hu 档案缺少逐条样品的采集模式、铁箔、批次和束线记录。原 Hu 分支属于同一研究。Praetz 的实验记录明确匹配了同批胶带样品与参考。</p>
+        <div class="inline-links">
+          <a href="#reference-method">复算方法与判据</a>
+          <a href="#reference-replay">选择样品与参考组</a>
+          <a href="#reference-calibration">能标复核</a>
+          <a href="#ore-holdout">天然铁矿复算</a>
+          <a href="#iron-tailings">铁尾矿复算</a>
+          <a href="#reference-sources">来源与下载</a>
+        </div>
+        <p id="reference-status" role="status">正在读取参考谱与归档结果…</p>
+        <button class="reference-retry" id="reference-retry" type="button" hidden>重新读取</button>
+        <div id="reference-results" hidden>
+          <div class="metrics">
+            <div><span>冻结样品</span><strong id="reference-target-count"></strong></div>
+            <div><span>XRD 阳性可计分</span><strong id="reference-eligible-count"></strong></div>
+            <div><span>XRD 未知</span><strong id="reference-unknown-count"></strong></div>
+          </div>
+          <p class="reference-context" id="reference-summary-note"></p>
+          <div class="reference-table-scroll" role="region" aria-label="三组参考的回放汇总" tabindex="0">
+            <table class="reference-comparisons">
+              <caption>固定方案下的三组参考对照</caption>
+              <thead><tr><th scope="col">参考组</th><th scope="col">完成拟合</th><th scope="col">可计分</th><th scope="col">检出</th><th scope="col">诊断弃判</th><th scope="col">低于阈值</th><th scope="col">RMS 中位数</th></tr></thead>
+              <tbody id="reference-comparison-rows"></tbody>
+            </table>
+          </div>
+          <div class="reference-table-scroll reference-anchor" role="region" aria-label="所选样品的三组对照" id="reference-selected" tabindex="0">
+            <table class="reference-selected">
+              <caption id="reference-selected-caption">所选样品的三组对照</caption>
+              <thead><tr><th scope="col">参考组</th><th scope="col">XRD 标签</th><th scope="col">R03 系数</th><th scope="col">RMS</th><th scope="col">判定</th></tr></thead>
+              <tbody id="reference-selected-rows"></tbody>
+            </table>
+          </div>
+          <details class="reference-all">
+            <summary>查看全部样品和参考组</summary>
+            <div class="reference-table-scroll" role="region" aria-label="全部样品逐组结果" tabindex="0">
+              <table class="reference-all-table">
+                <caption>逐样归档结果</caption>
+                <thead><tr><th scope="col">样品</th><th scope="col">XRD 标签</th><th scope="col">参考组</th><th scope="col">R03 系数</th><th scope="col">RMS</th><th scope="col">判定</th></tr></thead>
+                <tbody id="reference-all-rows"></tbody>
+              </table>
+            </div>
+          </details>
+          <figure class="reference-example">
+            <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/paired-fits.png" target="_blank" rel="noopener"><img id="reference-fit-plot" data-reference-asset="paired-fits.png" width="2040" height="1224" loading="lazy" alt="一条冻结样品的实测谱与三组拟合曲线"></a>
+            <figcaption id="reference-example-caption"></figcaption>
+          </figure>
+        </div>
+      </article>
+      <aside class="notes reference-replay reference-anchor" id="reference-replay">
+        <h2>回放样品与参考组</h2>
+        <form class="blind-controls" id="reference-open-form">
+          <label for="reference-sample">冻结样品</label>
+          <select id="reference-sample" disabled></select>
+          <label for="reference-group">参考组</label>
+          <select id="reference-group" disabled></select>
+          <p class="reference-context" id="reference-group-scope"></p>
+          <button class="next" id="reference-open" type="submit" disabled>打开工作台配置 →</button>
+        </form>
+        <p id="reference-open-status" role="status"></p>
+        <p id="reference-selected-shortcut" hidden><a href="#reference-selected">查看所选样品的三组结果</a></p>
+        <section class="reference-anchor" id="reference-method" aria-labelledby="reference-method-heading">
+          <h3 id="reference-method-heading">复算方法与判据</h3>
+          <p>复用作者公开的处理后 Fe K 边谱，在 7102–7192 eV 用五条参考做线性组合拟合。系数非负且和为 1。三个分支均不新增平滑、归一化或能标位移。</p>
+          <p>对已独立判为 XRD 阳性的样品，拟合诊断通过且磁铁矿 R03 系数达到 0.20 时计检出。XRD 未知的样品展示拟合结果，不纳入计分。这里的系数是配方内的谱权重。</p>
+          <ul class="links reference-notes" id="reference-notes" hidden></ul>
+          <p>另以 Praetz 三个已知配比样复算同批端元与 SPring-8 端元。对照以独立称量为准，跨来源结果仅作形式换算。<a href="/api/knowledge/cases/iron-oxide/reference-library/assets/weighed-comparison.csv">下载称量对照 CSV</a></p>
+        </section>
+      </aside>
+    </div>
+    <section class="card bodycard reference-sources reference-anchor" id="reference-calibration" aria-labelledby="reference-calibration-heading" hidden>
+      <h2 id="reference-calibration-heading">跨光源能标复核</h2>
+      <p id="reference-qualification-note"></p>
+      <div class="blind-scroll" role="region" aria-label="铁箔配准前后的同相参考比较" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">相</th><th scope="col">原能轴 RMS</th><th scope="col">铁箔配准 RMS</th></tr></thead>
+          <tbody id="reference-qualification-rows"></tbody>
+        </table>
+      </div>
+      <figure class="reference-overlay">
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/foil-transfer-rms.png" target="_blank" rel="noopener">
+          <img data-reference-asset="foil-transfer-rms.png" width="1860" height="855" loading="lazy" alt="赤铁矿与磁铁矿跨光源参考谱能标配准前后的 RMS">
+        </a>
+        <figcaption id="reference-qualification-scope"></figcaption>
+      </figure>
+      <p class="inline-links reference-downloads">
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/foil-offsets.csv" download>下载逐谱铁箔偏移 CSV</a>
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/foil-transfer.csv" download>下载同相比较 CSV</a>
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/foil-qualification-evidence.zip" download>下载校准方法与证据</a>
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/aps-ssrl-foil-audit.json" download>APS／SSRL 逐谱能标记录</a>
+        <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/sirius-foil-audit.json" download>Sirius 铁箔校准记录</a>
+      </p>
+    </section>
+    <section class="card bodycard reference-sources reference-anchor" id="ore-holdout" aria-labelledby="ore-holdout-heading">
+      <h2 id="ore-holdout-heading">天然铁矿留出复算</h2>
+      <p>同一份墨西哥天然铁矿有两轮测量。独立 XRD 与穆斯堡尔谱均支持赤铁矿与铁尖晶石两类相。</p>
+      <form id="ore-holdout-form" class="inline-links">
+        <label for="ore-session">测量轮次</label>
+        <select id="ore-session" name="ore-session" disabled>
+          <option value="S2">2023 · 主分析</option>
+          <option value="S1">2020 · 补充分析</option>
+        </select>
+        <button class="next" type="submit" disabled>打开同批参考复算 →</button>
+      </form>
+      <p id="ore-holdout-status" role="status" hidden></p>
+      <p id="ore-holdout-finding" aria-live="polite"></p>
+      <div id="ore-holdout-figures"></div>
+      <section id="ore-holdout-method" class="reference-anchor">
+        <h3>同批与跨光源对照</h3>
+        <p>以锁定的 7102–7432 eV 窗口拟合，系数非负且和为 1。跨光源配准只使用两边的铁参照。计分单位为相族，判据包含参考覆盖和窗口稳定性检查。</p>
+        <div class="blind-scroll" role="region" aria-label="天然铁矿两轮测量的三个参考分支" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">轮次</th><th scope="col">参考</th><th scope="col">检出</th><th scope="col">漏检</th><th scope="col">暂不判定</th><th scope="col">RMS</th></tr></thead>
+            <tbody id="ore-holdout-rows"></tbody>
+          </table>
+        </div>
+        <p>两轮的参比集合和采样间距均有变化。本例只验证相族检出，暂无质量分数真值和独立阴性样品。</p>
+      </section>
+      <section class="reference-anchor" id="ore-holdout-sources">
+        <h3>原文与数据</h3>
+        <p class="inline-links reference-downloads">
+          <a href="https://doi.org/10.1371/journal.pone.0323678">Praetz 等原文 · Fig. 2–3 与表 2</a>
+          <a href="https://doi.org/10.5281/zenodo.14959531">实验室归档 · CC BY 4.0</a>
+          <a href="/api/knowledge/cases/iron-oxide/ore-holdout/download/comparison.csv" download>对照结果 CSV</a>
+          <a href="/api/knowledge/cases/iron-oxide/ore-holdout/download/ore-evidence.zip" download>复算证据 ZIP</a>
+        </p>
+        <p class="inline-links">
+          <a href="https://doi.org/10.48505/nims.3904">Aichi 赤铁矿</a>
+          <a href="https://doi.org/10.48505/nims.3906">Aichi 磁铁矿</a>
+          <a href="https://doi.org/10.48505/nims.3905">Aichi 磁赤铁矿</a>
+        </p>
+      </section>
+    </section>
+    <section class="card bodycard reference-sources reference-anchor" id="iron-tailings" aria-labelledby="iron-tailings-heading">
+      <h2 id="iron-tailings-heading">铁尾矿粒级样复算</h2>
+      <p>用 NSRRC BL17C 的 Fe K 边实测谱比较三组参比，核对赤铁矿和铁尖晶石的相族检出。独立 XRD 提供阳性标签。</p>
+      <nav class="inline-links" aria-label="铁尾矿小节">
+        <a href="#iron-tailings-method">复算方法与判据</a>
+        <a href="#iron-tailings-sources">来源与下载</a>
+      </nav>
+      <form class="blind-controls tailings-open" id="iron-tailings-form">
+        <label for="iron-tailings-sample">复算样品
+          <select id="iron-tailings-sample" name="tailings-sample" disabled>
+            <option value="B09">B09 · 裸地尾矿整样</option>
+          </select>
+        </label>
+        <button class="next" id="iron-tailings-open" type="submit" disabled>打开同研究参比复算</button>
+      </form>
+      <p id="iron-tailings-status" role="status">正在读取铁尾矿复算记录…</p>
+      <button class="reference-retry" id="iron-tailings-retry" type="button" hidden>重新读取</button>
+      <p class="reference-context" id="iron-tailings-selection" aria-live="polite"></p>
+      <section class="reference-anchor tailings-block" id="iron-tailings-method" aria-labelledby="iron-tailings-method-heading">
+        <h3 id="iron-tailings-method-heading">复算方法与判据</h3>
+        <p>用归一化并展平的吸收谱在 7102–7432 eV 做线性组合拟合，六条参比的系数非负且和为 1。两组跨光源分支只换用 Aichi BL5S1 的赤铁矿和磁铁矿参比。铁箔配准分支使用独立校核的 Aichi 能量偏移。</p>
+        <p>NSRRC 论文记录了同步铁箔校准（7112 eV），归档保留能轴及记录的偏移量。原始铁箔谱和逐谱机时记录缺失，同研究参比的同批采集状态未知。</p>
+        <div id="iron-tailings-results" hidden>
+          <p id="iron-tailings-summary"></p>
+          <div class="reference-table-scroll" role="region" aria-label="铁尾矿三组参比计分表" tabindex="0">
+            <table class="reference-comparisons">
+              <caption>对每个整样或筛分粒级的 XRD 阳性相族各计一次，RMS 取可计分单元的中位数</caption>
+              <thead><tr><th scope="col">参比组</th><th scope="col">阳性核对</th><th scope="col">检出</th><th scope="col">漏检</th><th scope="col">暂不判定</th><th scope="col">RMS 中位数</th></tr></thead>
+              <tbody id="iron-tailings-rows"></tbody>
+            </table>
+          </div>
+          <p class="reference-context">检出要求参比系数至少为 0.10，并通过参考谱覆盖、矩阵秩和窗口稳定性检查。系数描述所选参比库对谱形的拟合，暂无独立质量分数真值。</p>
+        </div>
+      </section>
+      <section class="tailings-block" aria-labelledby="iron-tailings-example-heading">
+        <h3 id="iron-tailings-example-heading">B09 裸地尾矿整样</h3>
+        <p>独立 XRD 支持赤铁矿和铁尖晶石两个相族。三组参比的有符号诊断均需要负的针铁矿系数，因此两个相族均暂不判定。</p>
+        <div class="reference-record-list tailings-figures" id="iron-tailings-figures">
+          <figure class="reference-overlay">
+            <a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-fit.png" target="_blank" rel="noopener"><img width="1700" height="1048" loading="lazy" src="/api/knowledge/cases/iron-oxide/tailings/download/B09-fit.png" alt="B09 Fe K 边实测谱与三组参比拟合曲线"></a>
+            <figcaption>实测谱与三组拟合。纵轴为归一化并展平的吸收强度。</figcaption>
+            <p class="inline-links reference-downloads"><a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-fit.pdf" download>拟合图 PDF</a><a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-fit.png" download>拟合图 PNG</a></p>
+          </figure>
+          <figure class="reference-overlay">
+            <a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-residual.png" target="_blank" rel="noopener"><img width="1700" height="1048" loading="lazy" src="/api/knowledge/cases/iron-oxide/tailings/download/B09-residual.png" alt="B09 三组参比拟合的残差随能量的变化"></a>
+            <figcaption>逐能量拟合残差。每条曲线为实测谱减去对应拟合谱。</figcaption>
+            <p class="inline-links reference-downloads"><a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-residual.pdf" download>残差图 PDF</a><a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-residual.png" download>残差图 PNG</a></p>
+          </figure>
+        </div>
+      </section>
+      <section class="reference-anchor tailings-block" id="iron-tailings-sources" aria-labelledby="iron-tailings-sources-heading">
+        <h3 id="iron-tailings-sources-heading">来源与下载</h3>
+        <p class="inline-links reference-downloads">
+          <a href="https://doi.org/10.1016/j.chemgeo.2019.06.002" target="_blank" rel="noopener">研究原文</a>
+          <a href="https://doi.org/10.17632/y6zyrp7xjs.1" target="_blank" rel="noopener">公开谱库（CC BY 4.0）</a>
+          <a href="https://doi.org/10.48505/nims.3904" target="_blank" rel="noopener">Aichi 赤铁矿</a>
+          <a href="https://doi.org/10.48505/nims.3906" target="_blank" rel="noopener">Aichi 磁铁矿</a>
+          <a href="/api/knowledge/cases/iron-oxide/tailings/download/B09-source-data.csv" download>B09 曲线与残差 CSV</a>
+          <a href="/api/knowledge/cases/iron-oxide/tailings/download/scorecard.csv" download>逐样计分 CSV</a>
+          <a href="/api/knowledge/cases/iron-oxide/tailings/download/tailings-evidence.zip" download>复算证据 ZIP</a>
+        </p>
+      </section>
+    </section>
+    <section class="card bodycard reference-sources reference-anchor" id="reference-sources" aria-labelledby="reference-sources-heading">
+      <h2 id="reference-sources-heading">参考谱来源与下载</h2>
+      <p>按条目查看相组成、采集条件、能标记录和用途。仅供查源的条目保留原始链接。</p>
+      <div id="reference-source-content" hidden>
+        <figure class="reference-overlay">
+          <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/reference-overlay.png" target="_blank" rel="noopener"><img data-reference-asset="reference-overlay.png" width="2040" height="1224" loading="lazy" alt="三个分支使用的磁铁矿 R03 谱在插值前的对照"></a>
+          <figcaption>三条实际使用的磁铁矿 R03 输入谱，保留各自采样能量点。</figcaption>
+        </figure>
+        <p class="inline-links reference-downloads">
+          <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/references.csv" download>参考谱清单 CSV</a>
+          <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/paired-scores.csv" download>逐样对照结果 CSV</a>
+          <a href="/api/knowledge/cases/iron-oxide/reference-library/assets/reference-evidence.zip" download>复算证据与数据 ZIP</a>
+        </p>
+        <div class="reference-record-list" id="reference-records"></div>
+        <p class="credit" id="reference-revision"></p>
+      </div>
+    </section>
+  </section>
+</main>
+<footer class="shell footer"><a href="/knowledge">返回知识图书馆</a><a href="/knowledge?entry=guide-G13">G13 · XANES 与参考分析</a></footer>
+
+</body>
+</html>

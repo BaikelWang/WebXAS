@@ -6,13 +6,14 @@ import hashlib
 import io
 import json
 import os
-from xasweb import _runtime
 from pathlib import Path, PurePosixPath
 import re
 import threading
 import time
 from uuid import UUID, uuid4
 from zipfile import ZipFile, BadZipFile, ZIP_DEFLATED
+
+from xasweb import _runtime
 
 from .contracts import AssetRef, Project
 

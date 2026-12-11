@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const state = {datasets:[],supports:[],files:[],index:0,busy:false,templates:[]};
+const state = {datasets:[],supports:[],files:[],index:0,busy:false,templates:[],sourceProject:null,transferring:false,handoff:null};
 const current = () => state.datasets[state.index];
 const modeNames = {light:'轻元素配位',heavy:'硫 / 卤素配位',metal:'金属近邻',combined:'组合模型'};
 function analysisState(d) {
@@ -15,15 +15,17 @@ function error(message='') { $('error').textContent=message; $('error').hidden=!
 function options(el, entries) { el.replaceChildren(...entries.map(([v,t])=>new Option(t,v))); }
 async function api(url,options={}) {
   const response=await fetch(url,options);
-  if(!response.ok) { const body=await response.json().catch(()=>({})); throw new Error(typeof body.detail==='string'?body.detail:JSON.stringify(body.detail || response.status)); }
+  if(!response.ok) { const body=await response.json().catch(()=>({})); throw new Error(body.message || (typeof body.detail==='string'?body.detail:JSON.stringify(body.detail || response.status))); }
   return response.json();
 }
 const post=(url,data)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 function controls() {
-  $('file').disabled=state.busy;
+  $('file').disabled=state.busy || state.transferring || !!state.sourceProject;
+  $('continue-project').hidden=!!state.sourceProject || !state.datasets.some(d=>d.purpose==='spectrum');
+  $('continue-project').disabled=state.transferring;
   $('import-label').setAttribute('aria-disabled',String(state.busy));
   $('export').disabled=state.busy || !state.datasets.some(d=>d.result);
-  for(const el of document.querySelectorAll('#context-form input,#context-form select,#file-list select')) el.disabled=state.busy;
+  for(const el of document.querySelectorAll('#context-form input,#context-form select,#file-list select')) el.disabled=state.busy || state.transferring || (el.closest('#file-list') && !!state.sourceProject);
   const step=state.busy?'process':current()?.result?'results':state.datasets.length?'process':'upload';
   for(const name of ['upload','process','results']) { const el=$('step-'+name);el.classList.toggle('active',name===step);if(name===step)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current'); }
 }
@@ -32,7 +34,7 @@ function supportPayload() {
     ...state.datasets.filter(d=>d.purpose==='reference').map(d=>({name:d.filename.slice(0,200),role:'reference_spectrum',text:d.raw_text}))];
 }
 function renderFiles() {
-  $('uploads').hidden=!state.files.length;$('file-list').replaceChildren();
+  $('uploads').hidden=!state.files.length && !state.datasets.length && !state.supports.length;$('file-list').replaceChildren();
   for(const s of state.supports) { const row=document.createElement('p');row.textContent=s.name+' · '+({cif:'晶体结构',xyz:'原子坐标',feff_input:'FEFF 输入',feff_path:'FEFF 路径',sample_info:'样品说明',support:'支持材料'}[s.role] || s.role);$('file-list').append(row); }
   for(const d of state.datasets) {
     const row=document.createElement('label');row.className='file-row';const text=document.createElement('span');text.textContent=d.label;
@@ -41,7 +43,7 @@ function renderFiles() {
   }
 }
 async function upload(files) {
-  if(state.busy || !files.length)return;
+  if(state.busy || state.transferring || state.sourceProject || !files.length)return;
   if(state.files.length+files.length>100 || state.files.reduce((n,f)=>n+f.size,0)+files.reduce((n,f)=>n+f.size,0)>100000000) {error('当前会话最多 100 个文件、100 MB。');return;}
   state.busy=true;error();controls();$('status').textContent='正在识别光谱、路径和支持材料…';const failures=[];
   try {
@@ -68,7 +70,7 @@ for(const name of ['dragenter','dragover'])$('upload-panel').addEventListener(na
 for(const name of ['dragleave','drop'])$('upload-panel').addEventListener(name,event=>{event.preventDefault();$('upload-panel').classList.remove('dragging');});
 $('upload-panel').addEventListener('drop',event=>upload([...event.dataTransfer.files]));
 async function runOne(d) {
-  const request={raw_text:d.raw_text,filename:d.filename.slice(0,200),assessment_token:d.assessment_token,supports:supportPayload(),...(d.context || {})};
+  const request={raw_text:d.raw_text,filename:d.filename.slice(0,200),assessment_token:d.assessment_token,supports:supportPayload(),...d.projectInput,...(d.context || {})};
   try {
     const result=await post('/api/workflow',request);
     const oldArrays=arraysOf(d.result),newArrays=arraysOf(result);
@@ -132,7 +134,7 @@ function render() {
   options($('spectrum-select'),state.datasets.map((d,i)=>[String(i),d.label]));$('spectrum-select').value=String(state.index);$('selector-wrap').hidden=state.datasets.length<2;
   $('spectrum-name').textContent=d.label;
   const r=d.result,attempt=d.previous_attempt || r,outcome=analysisState(d),context={...(attempt?.context || {}),...(d.context || {})};
-  const identification=r?.input_identification || d.input_identification,s=identification?.selection;
+  const identification=r?.input_identification || d.input_identification,s=d.projectSelection || identification?.selection;
   $('spectrum-info').textContent=`${d.rows} 点 · ${d.columns} 列 · ${d.purpose==='reference'?'参考谱':'实验光谱'}${s?` · ${s.kind==='chi'?'χ(k) / Å⁻¹':(s.mode==='mu'?'μ(E)':s.mode==='transmission'?'透射强度':'荧光强度')+' / '+s.energy_unit}`:''}`;
   $('element').value=context.element || '';$('edge').value=context.edge || '';
   $('context-details').hidden=d.purpose==='reference';
@@ -155,7 +157,7 @@ function render() {
   for(const [key,title] of [['mag','R 空间傅里叶变换模值 |χ(R)|'],['re','R 空间傅里叶变换实部 Re χ(R)'],['im','R 空间傅里叶变换虚部 Im χ(R)']])if(a.r && a['chir_'+key])$('plots').append(chart(a.r,a['chir_'+key],title+' · 未校正相移','R / Å',null,6));
   if(v.wavelet?.status==='completed')$('plots').append(heatmap(v.wavelet));
   else if(v.wavelet?.reason)appendText($('plots'),'小波图未完成：'+v.wavelet.reason);
-  $('processing-record').textContent=JSON.stringify({identification,parameters:p?.kind==='mu'?p.data.result?.resolved_calls || p.data.request?.parameters:p?.data?.parameters,
+  $('processing-record').textContent=JSON.stringify({project_source:d.projectEvidence,applied_project_input:d.projectInput,identification,parameters:p?.kind==='mu'?p.data.result?.resolved_calls || p.data.request?.parameters:p?.data?.parameters,
     assessment:p?.kind==='mu'?p.data.result?.assessment:p?.data?.assessment,record:p?.data?.result?.processing_record,wavelet:v.wavelet?{parameters:v.wavelet.parameters,notes:v.wavelet.notes}:null,references:r.reference_checks},null,2);
   renderStructure(r.structure);
   const stops=[...(r.stop_reasons || []),...(d.lastError?[d.lastError]:[])];$('stops').hidden=!stops.length;$('stop-list').replaceChildren();for(const stop of stops)appendText($('stop-list'),stop,'li');
@@ -203,7 +205,7 @@ $('export').addEventListener('click',async()=>{
     const files=[];
     for(const file of state.files){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));files.push({name:file.name,encoding:'base64',data:btoa(binary)});}
     const report={schema_version:3,kind:'webxas-session',created_at:new Date().toISOString(),sources:files,supports:state.supports.map(({file,...s})=>s),
-      spectra:state.datasets.map(d=>({filename:d.filename,purpose:d.purpose,original_raw_text:d.raw_text,context:{...(d.previous_attempt?.context || d.result?.context || {}),...(d.context || {})},manual_context:d.context || {},selected_fit_id:d.selectedFit,result:d.result || null,last_attempt:d.previous_attempt || null,last_error:d.lastError || null}))};
+      spectra:state.datasets.map(d=>({filename:d.filename,purpose:d.purpose,original_raw_text:d.raw_text,project_source:d.projectEvidence,applied_project_input:d.projectInput,context:{...(d.previous_attempt?.context || d.result?.context || {}),...(d.context || {})},manual_context:d.context || {},selected_fit_id:d.selectedFit,result:d.result || null,last_attempt:d.previous_attempt || null,last_error:d.lastError || null}))};
     download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'webxas-results.json');
   } catch(err){error('导出失败：'+err.message);}finally{state.busy=false;controls();}
 });

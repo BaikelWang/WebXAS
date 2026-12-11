@@ -30,6 +30,7 @@ class WorkflowRequest(Contract):
 
 
 class PreflightRequest(Contract):
+    include_guidance: bool = False
     expected_revision: int = Field(ge=0)
     intent: dict
 
@@ -73,7 +74,7 @@ def start_workflow(project_id: str, request: WorkflowRequest):
 def inspect_workflow(project_id: str, request: PreflightRequest):
     target, project = checked_project(project_id, request.expected_revision)
     from .auto_preflight import preflight
-    return preflight(target, project, request.intent)
+    return preflight(target, project, request.intent, include_guidance=request.include_guidance)
 
 
 @router.post('/projects/{project_id}/deliveries', status_code=202)
@@ -152,7 +153,8 @@ def list_delivery_figures(project_id: str, delivery_id: str):
         figures.append(fig)
     return {'figures':figures,'workflow_id':record['workflow_id'],'delivery_id':delivery_id,
             'missing':snapshot.get('missing',[]),'presentation':snapshot.get('presentation','legacy'),
-            'figure_families':snapshot.get('figure_families')}
+            'figure_families':snapshot.get('figure_families'),
+            **({'knowledge_context': snapshot['knowledge_context']} if snapshot.get('knowledge_context') else {})}
 
 
 @router.get('/projects/{project_id}/deliveries/{delivery_id}/files')

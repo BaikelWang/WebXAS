@@ -65,8 +65,9 @@ def analyze(request: AnalysisRequest, *, normalization_only=False):
         "R is phase uncorrected. Fourier peak positions are not bond lengths.",
         "No detector, self-absorption or reference calibration correction is applied.",
         "No experimental uncertainty propagation; parameter sensitivity is not a confidence interval.",
-        "AUTOBK endpoint clamps in this Larch version depend on absolute mu scale. Amplitude-dependent background sensitivity is not included in reported fit uncertainties.",
     ]
+    if not normalization_only and p.bkg_input_scale is None:
+        notices.append("AUTOBK endpoint clamps in this Larch version depend on absolute mu scale. Amplitude-dependent background sensitivity is not included in reported fit uncertainties.")
     e0 = float(find_e0(energy, mu)) if p.e0 is None else p.e0
     if not energy[0] < e0 < energy[-1]:
         raise InputError("E0 must lie strictly inside the measured energy range.")
@@ -112,6 +113,7 @@ def analyze(request: AnalysisRequest, *, normalization_only=False):
     g = Group(energy=energy, mu=mu)
     if normalization_only:
         calls = {'pre_edge': calls['pre_edge']}
+    autobk_input_scaling = None
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         pre_edge(energy, mu, group=g, **calls["pre_edge"])
@@ -123,8 +125,26 @@ def analyze(request: AnalysisRequest, *, normalization_only=False):
         if not np.isclose(g.e0, e0, atol=1e-8, rtol=0):
             raise InputError("Larch changed the requested E0; choose a supported value explicitly.")
         if not normalization_only:
-            calls["autobk"]["edge_step"] = float(g.edge_step)
-            autobk(energy, mu, group=g, **calls["autobk"])
+            step = float(g.edge_step)
+            if p.bkg_input_scale == "unit_edge_step":
+                # Larch's endpoint penalties depend nonlinearly on the norm
+                # of the current Fourier residual. Use a fixed absorbance unit.
+                origin = float(mu[ie0])
+                work = (mu - origin) / step
+                background = Group(energy=energy, mu=work)
+                calls["autobk"]["edge_step"] = 1.0
+                autobk(energy, work, group=background, **calls["autobk"])
+                for name in ("chie", "k", "chi", "autobk_details"):
+                    setattr(g, name, getattr(background, name))
+                g.bkg = background.bkg * step + origin
+                if p.bkg_uncertainty:
+                    g.delta_chi = background.delta_chi
+                autobk_input_scaling = {"mode": "unit_edge_step", "mu_offset": origin,
+                                       "original_edge_step": step, "effective_edge_step": 1.0,
+                                       "background_units": "original absorption units"}
+            else:
+                calls["autobk"]["edge_step"] = step
+                autobk(energy, mu, group=g, **calls["autobk"])
             xftf(g.k, g.chi, group=g, **calls["xftf"])
         notices += list(dict.fromkeys(str(w.message) for w in caught))
     names = ("energy", "mu", "pre_edge", "post_edge", "norm", "flat")
@@ -149,6 +169,8 @@ def analyze(request: AnalysisRequest, *, normalization_only=False):
         value = getattr(details, key, None)
         if value is not None:
             background_details[key] = float(value)
+    if autobk_input_scaling is not None:
+        background_details["input_scaling"] = autobk_input_scaling
     normalization_details = {}
     for key, value in vars(g.pre_edge_details).items():
         if isinstance(value, (int, float, np.number)):

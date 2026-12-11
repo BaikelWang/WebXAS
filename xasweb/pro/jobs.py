@@ -13,8 +13,9 @@ import hashlib
 import json
 import math
 import os
-from xasweb import _runtime
 from pathlib import Path
+
+from xasweb import _runtime
 import signal
 import subprocess
 import sys
@@ -149,7 +150,7 @@ class _ProcessTree:
 class JobService:
     def __init__(self, root: str | Path | None = None, *, command_factory: Callable | None = None,
                  poll_interval: float = 0.05):
-        default = _runtime / 'jobs'
+        default = _runtime / "jobs"
         self.root = Path(root or os.environ.get("XASWEB_JOB_ROOT", default)).resolve()
         if os.name == "nt" and not str(self.root).startswith("\\\\?\\"):
             name = str(self.root)

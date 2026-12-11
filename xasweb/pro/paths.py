@@ -133,8 +133,13 @@ def parse_path(store,project_id,raw_bytes,filename,*,element,edge,absorber_site,
     except Exception as exc:
         _error('invalid_feff_path','无法读取 FEFF 路径：'+str(exc)[:400])
     input_ref=AssetRef.model_validate(feff_input) if isinstance(feff_input,dict) else feff_input
+    from .feff_exchange import feff8_optical_potential
+
+    input_text = None
     if input_ref is not None:
-        store.read_asset(project_id,input_ref)
+        # FEFF numerical cards are ASCII even if comments use a local encoding.
+        input_text = store.read_asset(project_id,input_ref).decode('utf-8-sig', errors='replace')
+    exchange_audit = feff8_optical_potential(raw_bytes.decode('utf-8-sig'), input_text)
     calculation={'path_sha256':source.sha256,'feff_input_sha256':input_ref.sha256 if input_ref else None,
                  'program_sha256':program_sha256,'element':element,'edge':edge,'site':absorber_site,
                  'structure_id':structure_id}
@@ -146,6 +151,8 @@ def parse_path(store,project_id,raw_bytes,filename,*,element,edge,absorber_site,
                  'amplitude_meaning':'FEFF path degeneracy retained; no CN inferred',
                  'distance_meaning':'effective half path length; not a single bond for MS',
                  'scattering_type':'single' if nleg==2 else 'multiple'})
+    if exchange_audit is not None:
+        info['feff8_optical_potential'] = exchange_audit
     return PathAsset(id='path_'+ident[:32],source_file=source,feff_input=input_ref,
         feff_program_sha256=program_sha256,structure_id=structure_id,
         absorber_element=element,edge=edge,absorber_site=absorber_site,nleg=nleg,reff=reff,degen=degen,

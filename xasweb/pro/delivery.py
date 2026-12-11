@@ -20,6 +20,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, BadZipFile
 import numpy as np
 
 from .contracts import Project, AssetRef
+from .reference_transfer import library_projection_only
 from .figures import FigureStyle, FigureSpec, collect_figures, render_figure
 from .figures.sources import FigureData
 from .figures.individual import independent_panels, validate_presentation
@@ -181,9 +182,25 @@ def _individual_csv(item, workflow_id):
                           s.get('raw_sha256') for s in item.spec.sources} - {None})
     provenance=[workflow_id,item.spec.panel_id,json.dumps(item.spec.dataset_ids,ensure_ascii=False),
                 json.dumps(item.spec.sample_names,ensure_ascii=False),';'.join(source_hashes)]
-    labels=[f'{name} [{units.get(name,"not_declared")}]' for name in headers]
-    return _csv(labels+['workflow_id','panel_id','dataset_ids','sample_names','source_snapshot_sha256'],
-                (row+provenance for row in reader))
+    labels = [f'{name} [{units.get(name,"not_declared")}]' for name in headers]
+    metadata_columns = ['workflow_id','panel_id','dataset_ids','sample_names','source_snapshot_sha256']
+    if item.spec.family == 'F10' and item.spec.kind == 'heatmap':
+        source = item.spec.sources[0]
+        ids = source.get('matrix_dataset_ids', [])
+        panel = item.spec.panels[0]
+        states = item.arrays[panel['y']]
+        if len(ids) == len(states):
+            names = dict(zip(item.spec.dataset_ids, item.spec.sample_names))
+            hashes = source.get('dataset_source_hashes', {})
+            rows = {
+                float(state): [workflow_id, item.spec.panel_id, json.dumps([did]),
+                               json.dumps([names[did]], ensure_ascii=False) if did in names else '[]',
+                               hashes.get(did, '')]
+                for state, did in zip(states, ids, strict=True)
+            }
+            state_col = headers.index(panel['y'])
+            return _csv(labels + metadata_columns, (row + rows[float(row[state_col])] for row in reader))
+    return _csv(labels + metadata_columns, (row + provenance for row in reader))
 
 
 def _reopenable_project(store, project):
@@ -245,6 +262,94 @@ def _methods(project,workflow,figures,missing,style):
     return '\n'.join(lines).encode('utf-8')
 
 
+def _comparison_tables(workflow):
+    """Derive portable tables exclusively from the frozen workflow evidence."""
+    axes = workflow.get('provenance', {}).get('input_energy_axes') or {}
+    if axes:
+        fields = ['dataset_id','raw_sha256','input_revision','basis','scale','scale_id','reference_material',
+                  'anchor_eV','applied_shift_eV','source','note']
+        # Preserve the declarant's source and precision in workflow.json. Mark
+        # formula-like text as literal in CSV spreadsheet viewers.
+        def csv_field(value):
+            if isinstance(value,str) and value.lstrip().startswith(('=', '+', '-', '@')):
+                return "'" + value
+            return value
+        yield ('tables/input-energy-axes.csv','输入能标记录',fields,
+               [[csv_field(entry.get(f)) for f in fields] for entry in axes.values()])
+    seen = set()
+    for index, item in enumerate(workflow.get('quality_assessments', []), 1):
+        evidence = item.get('evidence') or {}
+        sample = item['dataset_id']
+        if item.get('scope')=='near_edge' and evidence.get('reason')=='single_edge_unresolved':
+            check = evidence.get('single_edge_check') or {}
+            points = check.get('raw_near_edge_points') or []
+            if points:
+                yield (f'tables/single-edge-{index:03d}.csv','边位未定 · 诊断窗口原始测点',
+                       ['source_energy_eV','source_signal','dataset_id','source_sha256','display_subsampled'],
+                       [[x,y,sample,evidence.get('source_sha256'),check.get('display_subsampled')] for x,y in points])
+        repeat = evidence.get('detector_repeat')
+        if item.get('scope')=='near_edge' and repeat:
+            yield (f'tables/detector-repeat-{index:03d}.csv', '同元件复扫检查',
+                   ['dataset_id','detector','status','input_sources','raw_gain_ratio','same_unit_raw_rms','shape_binned_rms'],
+                   [[sample,json.dumps(repeat['binding']['detector_id'],ensure_ascii=False),repeat['status'],
+                     json.dumps(repeat['input_sources'],ensure_ascii=False),
+                     *[(repeat.get('repeat_comparison') or {}).get(k)
+                       for k in ('raw_gain_ratio','same_unit_raw_rms','shape_binned_rms')]]])
+            gain = repeat.get('gain_record')
+            if gain:
+                yield (f'tables/detector-gain-{index:03d}.csv', '采集增益设置与出处',
+                       ['dataset_id','stage','original_setting','repeat_setting','unit','source','already_corrected','correction','comparable'],
+                       [[sample, gain['stage'], gain['original'], gain['repeat'],
+                         *[json.dumps(gain.get(field,''),ensure_ascii=False) for field in ('unit','source')],
+                         gain['already_corrected'],json.dumps(gain.get('correction',''),ensure_ascii=False),
+                         gain['amplitude_comparable']]])
+            comparison = repeat.get('repeat_comparison') or {}
+            if comparison.get('profile_rows'):
+                yield (f'tables/detector-repeat-curve-{index:03d}.csv', '同元件复扫共同能区',
+                       comparison['profile_columns'], comparison['profile_rows'])
+        check = evidence.get('normalization_check') or {}
+        if item.get('scope') == 'near_edge' and check:
+            fields = ['pre1','pre2','norm1','norm2','nnorm','pre_points','post_points','signed_step']
+            fits = [('default', check.get('default_fit')), ('selected', check.get('selected_fit'))]
+            fits += [('local_sensitivity', fit) for fit in check.get('local_trials', [])]
+            fits += [('wide_sensitivity', fit) for fit in check.get('wide_trials', [])]
+            yield (f'tables/normalization-{index:03d}.csv', '归一化阶跃与实测窗口',
+                   ['dataset_id','source_sha256','scope','e0_eV','fit','pre1_eV','pre2_eV',
+                    'norm1_eV','norm2_eV','degree','pre_points','post_points','signed_absorption_step'],
+                   [[sample,check.get('source_sha256'),check['status'],check.get('e0_eV'),role,
+                     *[fit.get(key) for key in fields]] for role,fit in fits if fit])
+            continuum = check.get('continuum_trials') or []
+            if continuum:
+                yield (f'tables/normalization-bins-{index:03d}.csv','等能宽分箱的稳定性核对',
+                       ['dataset_id','source_sha256','offset_min_eV','offset_max_eV','bins','native_points','signed_absorption_step'],
+                       [[sample,check.get('source_sha256'),*trial['offsets_eV'],trial['bins'],trial['native_points'],
+                         trial.get('signed_step')] for trial in continuum])
+            bands = check.get('native_noise_bands') or []
+            if bands:
+                yield (f'tables/normalization-scatter-{index:03d}.csv','原生测点散布与阶跃',
+                       ['dataset_id','offset_min_eV','offset_max_eV','native_points','native_triplets','residual_scatter','fraction_of_step'],
+                       [[sample,*band['offsets_eV'],band['native_points'],band['native_triplets'],band.get('scatter'),
+                         band.get('fraction_of_step')] for band in bands])
+        pair = evidence.get('geometry_comparison') or {}
+        rows = pair.get('profile_rows') or []
+        key = (sample, pair.get('reference_dataset_id'))
+        if rows and key not in seen:
+            seen.add(key)
+            header = ['energy_eV','sample_relative_step','reference_relative_step','sample_minus_reference',
+                      'sample_id','reference_id','reference_sha256','relationship','energy_axis']
+            source = [*key, pair.get('source_sha256'), pair.get('relationship'), pair.get('energy_axis')]
+            yield (f'tables/geometry-{index:03d}.csv','几何对照曲线',header,[list(row) + source for row in rows])
+        landmarks = evidence.get('measured_landmarks') or {}
+        if landmarks:
+            columns = ['status','white_line_eV','rise_2eV_secant_eV','rise_4eV_secant_eV','max_native_gap_eV']
+            observations = [('sample',sample,landmarks.get('sample') or {})]
+            observations.extend(('reference',key,value) for key,value in landmarks.get('references',{}).items())
+            yield (f'tables/landmarks-{index:03d}.csv','样品与端元的实测近边特征',
+                   ['role','dataset_id',*columns,'comparison','quantification'],
+                   [[role,did,*[entry.get(c) for c in columns],landmarks.get('comparison'),evidence.get('quantification')]
+                    for role,did,entry in observations])
+
+
 def _readme(project, workflow, records, missing):
     esc=lambda x:html.escape(str(x),quote=True)
     def display_unit(unit):
@@ -252,6 +357,12 @@ def _readme(project, workflow, records, missing):
             return '（单位未记录）'
         return '' if unit in (None, '1') else esc(unit)
     sections=[]
+    findings=workflow.get('quality_assessments',[])
+    if findings:
+        names={d.id:d.filename for d in project.datasets}
+        sections.append('<section><h2>本次判断</h2><ul>'+''.join('<li>'+esc(names.get(q['dataset_id'],q['dataset_id']))+' · '+esc(q['summary'])+'</li>' for q in findings)+'</ul><a href="tables/quality-assessments.json">查看依据和区间</a></section>')
+    for path,title,_,_ in _comparison_tables(workflow):
+        sections.append(f'<p><a href="{esc(path)}">{esc(title)} · CSV</a></p>')
     for fig in records:
         links=' · '.join(f'<a href="{esc(path)}">{esc(path.rsplit(".",1)[-1].upper())}</a>' for path in fig['formats'])
         data=' · '.join(f'<a href="{esc(path)}">{esc(path)}</a>' for path in fig['data_files'])
@@ -341,11 +452,14 @@ def build_delivery(store, project_id, workflow_id, style=None, presentation='leg
             raise ProjectError('delivery_too_large','图件、数据与工程的展开总体积超过 250 MB；请拆分工作流或调整分辨率后重试。')
         entries[name]=payload
     put('project/project.webxas.zip',_reopenable_project(store,project))
-    cached=_individual_snapshot(store,project,workflow,style,difference_pair) if presentation=='individual' else None
+    large_series = workflow.get('task') == 'series' and len(workflow.get('processing_ids', [])) > 32
+    series_only = large_series and figure_families == ['F10'] and difference_pair is None
+    cached = (_individual_snapshot(store, project, workflow, style, difference_pair)
+              if presentation == 'individual' and not large_series else None)
     if cached is not None:
         items,missing=cached
     else:
-        items,missing=collect_figures(store,project,workflow,style,difference_pair)
+        items,missing=collect_figures(store,project,workflow,style,difference_pair,series_only=series_only)
         if presentation=='individual':
             items=independent_panels(items)
             missing=[m for m in missing if m['family']!='F12']
@@ -413,10 +527,15 @@ def build_delivery(store, project_id, workflow_id, style=None, presentation='leg
         put('project/fit-runs.json',canonical([r.model_dump(mode='json') for r in project.runs if r.id in selected_runs]))
         put('tables/decisions.json',canonical(workflow.get('decisions',[])))
         put('tables/issues.json',canonical(workflow.get('issues',[])))
+        if workflow.get('quality_assessments'):
+            put('tables/quality-assessments.json',canonical(workflow['quality_assessments']))
+        for path,_,header,rows in _comparison_tables(workflow):
+            put(path,_csv(header,rows))
         put('tables/features.json',canonical(workflow.get('features',[])))
         put('tables/lcf.json',canonical(workflow.get('lcf_results',[])))
     for index,lcf in enumerate(workflow.get('lcf_results',[])):
-        put(f'tables/lcf-{index:03d}.csv',_csv(['dataset_id','reference_id','reference_component_coefficient'],
+        column = 'library_projection_coefficient' if library_projection_only(lcf) else 'reference_component_coefficient'
+        put(f'tables/lcf-{index:03d}.csv',_csv(['dataset_id','reference_id',column],
             ((lcf['dataset_id'],rid,c) for rid,c in zip(lcf.get('reference_ids',[]),lcf.get('coefficients',[])))))
     for fit_index,rid in enumerate(sorted(selected_runs)):
         run=next(r for r in project.runs if r.id==rid)
@@ -437,9 +556,16 @@ def build_delivery(store, project_id, workflow_id, style=None, presentation='leg
                 'uncertainty_basis':run.result.uncertainty_basis,'converged':run.result.converged,
                 'warnings':run.result.warnings}))
     from pathlib import Path
-    method_page=(Path(__file__).parents[1] / 'static' / 'methods.html').read_text(encoding='utf-8')
-    method_page=method_page.replace('<script src="/static/methods-examples.js" defer></script>', '').replace('href="/auto"', 'href="../README.html"').replace('分析工作台 ↗','离线报告 ↗')
-    validation_numbers = Path(__file__).parents[1] / 'static' / 'validation-closure.json'
+    static_root = Path(__file__).parents[1] / 'static'
+    method_page = (static_root / 'methods.html').read_text(encoding='utf-8')
+    method_page = method_page.replace('<script defer src="/static/methods-examples.js"></script>', '')
+    header_start = method_page.index('<header class="platform-header">')
+    header_end = method_page.index('</header>', header_start) + len('</header>')
+    method_page = method_page[:header_start] + '<header><a href="../README.html">返回离线报告</a></header>' + method_page[header_end:]
+    for name in ('favicon.svg', 'methods.css', 'platform.css'):
+        put(f'methods/{name}', (static_root / name).read_bytes())
+        method_page = method_page.replace(f'href="/static/{name}"', f'href="{name}"')
+    validation_numbers = static_root / 'validation-closure.json'
     if validation_numbers.is_file():
         put('methods/validation-closure.json', validation_numbers.read_bytes())
         method_page = method_page.replace('href="/static/validation-closure.json"', 'href="validation-closure.json"')
@@ -456,6 +582,8 @@ def build_delivery(store, project_id, workflow_id, style=None, presentation='leg
               'style':style.model_dump(mode='json'),'figures':records,'missing':missing,
               'expanded_byte_size':total,'derived_archives_excluded_from_embedded_project':True,
               'files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'byte_size':len(b)} for n,b in entries.items()}}
+    if workflow.get('knowledge_context'):
+        manifest['knowledge_context'] = workflow['knowledge_context']
     # The manifest cannot contain its own content hash; all other entries have
     # exact hashes and the outer stored AssetRef covers the entire ZIP.
     put('manifest.json',canonical(manifest))
@@ -492,6 +620,8 @@ def run_job(payload, context):
             'presentation':manifest.get('presentation','legacy'),'figure_families':manifest.get('figure_families'),
             'difference_pair':manifest.get('difference_pair')}
     value=project.model_dump(mode='json')
+    if manifest.get('knowledge_context'):
+        record['knowledge_context'] = manifest['knowledge_context']
     value['metadata'].setdefault('automation_deliveries',[]).append(record)
     store.save(Project.model_validate(value),expected_revision=expected)
     context.heartbeat('scientific_figures',1.)

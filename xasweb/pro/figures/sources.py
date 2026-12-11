@@ -9,6 +9,7 @@ import numpy as np
 from ..contracts import ArrayRef
 from ..preprocessing import load_array
 from ..xanes import bounded_derivative_edge
+from ..reference_transfer import library_projection_only
 from ..projects import ProjectError, canonical
 from .spec import FigureSpec, FigureStyle
 
@@ -69,7 +70,37 @@ def _wavelet(k, chi, lo, hi):
         'source': 'https://xraypy.github.io/xraylarch/xafs_wavelets.html'}
 
 
-def collect_figures(store, project, workflow, style=None, difference_pair=None):
+def _add_series_heatmap(store, project, workflow, add, missing):
+    series = workflow.get('series') or {}
+    axis='energy' if 'energy' in series.get('arrays',{}) else 'k'
+    if {axis, 'matrix', 'state_values'} <= series.get('arrays', {}).keys():
+        a = _arrays(store, project.id, series['arrays'])
+        if a['matrix'].shape != (len(a['state_values']), len(a[axis])):
+            raise ProjectError('series_array_shape', '序列矩阵必须对应实际状态与能量坐标。')
+        if len(a['state_values']) >= 2 and np.all(np.diff(a['state_values']) > 0):
+            nominal = series.get('state_axis_label')
+            add('F10', 0, '近边谱时间序列' if nominal else '状态序列变化', 'Near-edge sequence' if nominal else 'Measured state sequence', a,
+                [{'x':axis,'y':'state_values','z':'matrix','xlabel':'E (eV)' if axis=='energy' else 'k (Å⁻¹)',
+                  'ylabel':nominal or str(series.get('state_key','State')),'colorlabel':'Normalized μ(E)' if axis=='energy' else 'χ(k)'}],
+                [{'series_arrays':series['arrays'],'points':series.get('points',[]),
+                  'matrix_dataset_ids':series.get('matrix_dataset_ids',[]),
+                  'dataset_source_hashes':workflow.get('provenance',{}).get('source_hashes',{})}], kind='heatmap',
+                method={'state_key':series.get('state_key'),'normalization':'stored sequence; no per-row normalization',
+                        **({'state_axis_basis': series['state_axis_basis']} if nominal else {})},
+                notes=['使用名义曝光中点，逐帧同步时间未见于源记录。' if nominal else '仅使用实际状态元数据；不补造失败状态或进行趋势平滑。'])
+        else:
+            missing.append({'family':'F10','reason':'状态值不足或并非严格递增；不建立会误导的热图。'})
+
+
+def _near_view(energy, signal, check):
+    limits = check.get('interpretation_range_eV')
+    if limits is None:
+        return energy, signal
+    keep = (energy >= limits[0]) & (energy <= limits[1])
+    return energy[keep], signal[keep]
+
+
+def collect_figures(store, project, workflow, style=None, difference_pair=None, *, series_only=False):
     """No fitting, preprocessing, writes, or mutation of source records."""
     style = style if isinstance(style, FigureStyle) else FigureStyle.model_validate(style or {})
     output = []
@@ -81,7 +112,7 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
         if pid not in by_processing:
             raise ProjectError('processing_not_found', '工作流关联的处理快照缺失。', pid)
         selected.append(by_processing[pid])
-    if len(selected) > 32:
+    if len(selected) > (65 if series_only else 32):
         raise ProjectError('delivery_scope_limit', '单次科研图包最多支持 32 个处理快照，请拆分工作流。')
 
     def add(family, index, title, title_en, arrays, panels, sources, kind='line', method=None, notes=None):
@@ -101,6 +132,15 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
         if len(output) > MAX_FIGURES:
             raise ProjectError('delivery_scope_limit', '图件数量超过上限，请拆分工作流。')
         return output[-1]
+
+    if series_only:
+        from .trends import add_series_trends
+
+        _add_series_heatmap(store, project, workflow, add, missing)
+        add_series_trends(project, workflow, add, missing)
+        if not output and not missing:
+            missing.append({'family':'F10','reason':'未提供适用的状态序列。'})
+        return output, missing
 
     wavelets = []
     # Comparison wavelets use the common valid k interval. No dataset-specific
@@ -132,6 +172,8 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
             panel=_panel('energy_eV', ys, 'E (eV)', 'μ(E) (relative absorbance)')
             method={'input':'stored processing input; calibrated energy if recorded',
                     'resolved_calls':processing.resolved_calls,'warnings':processing.warnings}
+            if 'autobk_input_scaling' in processing.metadata:
+                method['autobk_input_scaling']=processing.metadata['autobk_input_scaling']
             if processing.mask is not None:
                 try:
                     from ...ingest import construct_mu
@@ -158,12 +200,23 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
             add('F01', index, f'{label} · 吸收谱与处理检查', f'{label} · Absorption and quality control',
                 values, [panel], sources, method=method,
                 notes=['原始文件保留在可重开工程；此图显示本处理快照的输入及已存背景。'])
+        normalization = processing.metadata.get('auto_evidence', {}).get('normalization_check') or {}
+        if normalization.get('status') == 'descriptive_only' and 'pre_subtracted' in a:
+            _pair(a['energy'], a['pre_subtracted'], processing.id)
+            view_energy, view_signal = _near_view(a['energy'], a['pre_subtracted'], normalization)
+            add('F01', 500 + index, f'{label} · 扣除预边背景后的信号',
+                f'{label} · Pre-edge-subtracted signal',
+                {'energy_eV':view_energy, 'pre_subtracted':view_signal},
+                [_panel('energy_eV', ['pre_subtracted'], 'E (eV)', 'Pre-edge-subtracted signal (source units)', [label])],
+                sources, method={'quantity':'pre_subtracted','normalization_check':normalization})
         if dataset.kind == 'mu' and {'energy','norm'} <= a.keys():
             _pair(a['energy'], a['norm'], processing.id)
+            view_energy, view_norm = _near_view(a['energy'], a['norm'], normalization)
             add('F02', index, f'{label} · 归一化近边谱', f'{label} · Normalized XANES',
-                {'energy_eV': a['energy'], 'normalized_mu': a['norm']},
+                {'energy_eV':view_energy, 'normalized_mu':view_norm},
                 [_panel('energy_eV', ['normalized_mu'], 'E (eV)', 'Normalized μ(E) (dimensionless)', [label])], sources,
                 method={'resolved_calls':processing.resolved_calls,
+                        **({'normalization_check':normalization} if normalization else {}),
                         'external_plot_only':processing.metadata.get('external_plot_only',False),
                         'external_processing_note':dataset.metadata.get('external_processing_note'),
                         'warnings':processing.warnings})
@@ -184,6 +237,9 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
                     method['edge_position_eV'] = None
                     method['edge_unavailable_reason'] = str(exc)
             _pair(energy, derivative, 'derivative')
+            energy, derivative = _near_view(energy, derivative, normalization)
+            if normalization:
+                method['normalization_check'] = normalization
             add('F03', index, f'{label} · 一阶导数', f'{label} · First derivative',
                 {'energy_eV': energy, 'derivative_per_eV': derivative},
                 [_panel('energy_eV', ['derivative_per_eV'], 'E (eV)', 'dμnorm/dE (eV⁻¹)', [label])], [source], method=method)
@@ -216,7 +272,7 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
                 sources, method={'phase_corrected': False, 'resolved_calls': processing.resolved_calls},
                 notes=['R 是未相位校正的变换坐标，不能直接称为真实键长。'])
         for family,reason in {'F01':'此快照没有原始 μ(E) 处理输入。',
-                              'F02':'此快照无归一化 E–μ 数据，不能由 χ(k) 伪造。',
+                              'F02':normalization.get('summary') or '此快照没有可用的归一化近边谱。',
                               'F03':'此快照无适用归一化 E–μ 导数输入。',
                               'F04':'此快照无有效 χ(k)。','F05':'此快照无已存 FT 数组。'}.items():
             if not any(f.spec.family==family for f in output[begin:]):
@@ -228,6 +284,11 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
             f.spec = f.spec.model_copy(update={'method': {**f.spec.method, 'color_min': 0., 'color_max': vmax}})
 
     normalized=[(p,a) for p,a in loaded if by_dataset[p.dataset_id].kind=='mu' and {'energy','norm'}<=a.keys()]
+    restricted = {p.id for p,_ in loaded if (p.metadata.get('auto_evidence', {}).get('normalization_check') or {}).get('status')
+                  in ('descriptive_only', 'local_only', 'unresolved')}
+    if difference_pair and restricted.intersection(difference_pair):
+        raise ProjectError('normalization_scope', '所选近边谱尚无可比较的归一化尺度，无法计算归一化差谱。')
+    normalized = [(p,a) for p,a in normalized if p.id not in restricted]
     if len(normalized)>1:
         values={};xs=[];ys=[];labels=[];sources=[];identities=[]
         for i,(p,a) in enumerate(normalized):
@@ -410,12 +471,17 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
         dataset = by_dataset[lcf['dataset_id']]
         label = _label(dataset, index)
         labels = ['Data', 'Model'] + [f'Reference {int(n.split("_")[-1])+1}' for n in ys[2:]]
-        add('F09', index, f'{label} · 参考组分拟合', f'{label} · Reference-component fit', a,
+        projection_only = library_projection_only(lcf)
+        title, english = ('参比适用性核对', 'Reference applicability check') if projection_only else ('参考组分拟合', 'Reference-component fit')
+        add('F09', index, f'{label} · {title}', f'{label} · {english}', a,
             [_panel('energy',ys,'E (eV)','Normalized μ(E)',labels),
              _panel('energy',['residual'],'E (eV)','Residual μnorm',['Data − model'])],
             [{'dataset_id':dataset.id,'processing_revision_ids':lcf.get('processing_ids',[]),'lcf_arrays':lcf['arrays']}], kind='residual',
             method={k:v for k,v in lcf.items() if k!='arrays'},
-            notes=['系数是给定参考与约束下的参考组分系数；不自动等同于含量或价态。'])
+            notes=['保留实测谱、参比投影和残差供核查。'] if projection_only else
+                  ['系数是给定参考与约束下的参考组分系数；不自动等同于含量或价态。'])
+        if projection_only:
+            continue
         coefficients = lcf.get('coefficients') or []
         reference_ids = lcf.get('reference_ids') or []
         if coefficients and len(coefficients) == len(reference_ids):
@@ -428,21 +494,7 @@ def collect_figures(store, project, workflow, style=None, difference_pair=None):
                             _label(by_dataset[d], i) if d in by_dataset else f'Reference {i+1}' for i,d in enumerate(reference_ids)],
                         **{k:v for k,v in lcf.items() if k!='arrays'}},
                 notes=['滑动分析窗口和移除参考谱是敏感性检查；其波动不是置信区间。'])
-    series = workflow.get('series') or {}
-    axis='energy' if 'energy' in series.get('arrays',{}) else 'k'
-    if {axis, 'matrix', 'state_values'} <= series.get('arrays', {}).keys():
-        a = _arrays(store, project.id, series['arrays'])
-        if a['matrix'].shape != (len(a['state_values']), len(a[axis])):
-            raise ProjectError('series_array_shape', '序列矩阵必须对应实际状态与能量坐标。')
-        if len(a['state_values']) >= 2 and np.all(np.diff(a['state_values']) > 0):
-            add('F10', 0, '状态序列变化', 'Measured state sequence', a,
-                [{'x':axis,'y':'state_values','z':'matrix','xlabel':'E (eV)' if axis=='energy' else 'k (Å⁻¹)',
-                  'ylabel':str(series.get('state_key','State')),'colorlabel':'Normalized μ(E)' if axis=='energy' else 'χ(k)'}],
-                [{'series_arrays':series['arrays'],'points':series.get('points',[])}], kind='heatmap',
-                method={'state_key':series.get('state_key'),'normalization':'stored sequence; no per-row normalization'},
-                notes=['仅使用实际状态元数据；不补造失败状态或进行趋势平滑。'])
-        else:
-            missing.append({'family':'F10','reason':'状态值不足或并非严格递增；不建立会误导的热图。'})
+    _add_series_heatmap(store, project, workflow, add, missing)
     from .decomposed import add_decomposition, add_preedge
     add_preedge(store, project, workflow, add)
     add_decomposition(store, project, workflow, add)

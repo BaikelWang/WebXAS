@@ -18,7 +18,7 @@ EntityId = Annotated[str, StringConstraints(min_length=1, max_length=100, patter
 ParameterId = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[A-Za-z][A-Za-z0-9_]*$")]
 Expression = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Unit = Literal["1", "eV", "angstrom", "angstrom2", "angstrom-1", "K"]
+Unit = Literal["1", "eV", "angstrom", "angstrom2", "angstrom3", "angstrom-1", "K"]
 JobState = Literal["queued", "running", "cancelling", "succeeded", "failed", "cancelled", "timed_out", "interrupted"]
 Assessment = Literal["conditional", "needs_review", "not_identifiable", "validated"]
 CorrectionState = Literal["not_applicable", "unknown", "uncorrected", "corrected"]

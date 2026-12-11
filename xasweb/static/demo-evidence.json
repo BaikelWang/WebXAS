@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "znse",
+      "title": "从 ZnSe 吸收谱拟合 Zn–Se 距离",
+      "sample": "ZnSe，Zn K 边，469 个实测能量点",
+      "kind": "同引擎复算",
+      "capabilities": [
+        "吸收谱与归一化",
+        "AUTOBK 背景扣除",
+        "EXAFS 单壳拟合",
+        "R 空间实部与虚部"
+      ],
+      "summary": "沿着同一条 Zn K 边谱，从吸收边台阶、扣背景后的 χ(k)，看到 Zn–Se 单散射模型在 R 空间的拟合。",
+      "metric": "在 k = 3–11.9 Å⁻¹、R = 1.5–3.0 Å 的同一窗口，WebXAS 与原生 Larch 均给出 Zn–Se 距离 2.44889 Å。该 k 区间内 χ(k) 的最大绝对差为 3.16e-06。",
+      "scope": "此对照固定实测谱、FEFF 路径和拟合窗，检验相同引擎的处理与拟合一致性。距离误差还受模型、背景与噪声假设影响；此例未用独立测量验证绝对键长。",
+      "steps": [
+        "查看原始 μ(E) 与归一化谱，在吸收边两侧辨认背景和台阶。",
+        "切换到 k 空间查看振荡，再对照 R 空间数据与模型的实部、虚部。",
+        "查看已保存的拟合窗与参数，把 Zn–Se 距离同下方的 Larch 复算值比较。"
+      ],
+      "verify": "为什么读 Zn–Se 距离时要查模型参数，而不能只读 |χ(R)| 的峰位？",
+      "method_anchor": "structure",
+      "sources": [
+        {
+          "label": "XrayLarch 2026.3.1 的 ZnSe 原始谱",
+          "url": "https://raw.githubusercontent.com/xraypy/xraylarch/2026.3.1/examples/xafsdata/znse_zn_xafs.001"
+        },
+        {
+          "label": "Larch 拟合示例与参数",
+          "url": "https://raw.githubusercontent.com/xraypy/xraylarch/2026.3.1/examples/feffit/doc_feffit6.lar"
+        },
+        {
+          "label": "Zn–Se 散射路径",
+          "url": "https://raw.githubusercontent.com/xraypy/xraylarch/2026.3.1/examples/feffit/Feff_ZnSe/feff_znse.dat"
+        }
+      ],
+      "evidence": [
+        "evidence/scientific-validation/znse/result.json",
+        "services/validation/public/manifest.json"
+      ],
+      "evidence_sha256": {
+        "evidence/scientific-validation/znse/result.json": "a4c1f7516885cfab9d114cbdd7ec9a4ade74fc29074b3926a97a274608ae6930",
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373"
+      }
+    },
+    {
+      "id": "difference",
+      "title": "比较两种铁氧化物配方的差谱",
+      "sample": "同批次 Fe 胶带透射谱，70–30 与 30–70",
+      "kind": "逐点复算",
+      "capabilities": [
+        "透射吸收与归一化",
+        "归一化差谱"
+      ],
+      "summary": "先由实测通道计算 μ(E) = ln(I₀/Iₜ)，再在共同覆盖的能量点上，用 70–30 样品的归一化谱减去 30–70 样品。",
+      "metric": "共 1,772 个能量点。冻结处理谱的有符号差值与逐点复算完全一致，最大绝对差为 0。",
+      "scope": "正值表示该能量下前一份样品的归一化吸收更高。幅值取决于归一化和相减顺序；定量组分另需参考谱与独立称量对照。",
+      "steps": [
+        "先看两条归一化谱，确认样品名称和两者共同覆盖的能量区间。",
+        "打开近边差谱，按 70–30 减 30–70 的顺序，比较差谱正峰处两条原曲线的高低。"
+      ],
+      "verify": "若把两条谱的相减顺序互换，峰位与符号分别会如何变化？",
+      "method_anchor": "normalization",
+      "sources": [
+        {
+          "label": "Praetz 等的称量记录与 Fe K 边原始数据",
+          "url": "https://doi.org/10.5281/zenodo.14959531"
+        },
+        {
+          "label": "配方、制样与实验方法",
+          "url": "https://doi.org/10.1371/journal.pone.0323678"
+        }
+      ],
+      "evidence": [
+        "services/validation/public/manifest.json",
+        "evidence/experimental-acceptance/G01-difference.json"
+      ],
+      "evidence_sha256": {
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373",
+        "evidence/experimental-acceptance/G01-difference.json": "e78603790d0cd9de5f90706d403a5b862b3fde44ce2077e0c9ed769a4e879c6b"
+      }
+    },
+    {
+      "id": "preedge",
+      "title": "核对 Fe K 边的预边积分",
+      "sample": "化石鲨鱼牙齿研究中的铁锰氧化物，Fe 荧光扫描 fe5",
+      "kind": "独立积分对照",
+      "capabilities": [
+        "预边背景拟合",
+        "有符号积分"
+      ],
+      "summary": "用积分区两侧的实测点估计背景，保留背景扣除后的正负信号，观察背景选择如何改变弱预边特征。",
+      "metric": "峰窗 7111.5–7118.5 eV 的有符号面积为 -0.05215 eV，仅传播基线误差的标准误为 0.03248 eV。独立积分与该面积的绝对差约 6.94 × 10⁻¹⁸ eV。",
+      "scope": "两侧背景窗分别为 7108–7111 和 7119–7121.5 eV。该设置下积分为负，未报告正峰质心或价态。基线标准误只表示一部分测量与处理不确定度。",
+      "steps": [
+        "在预边图中定位左右背景窗，观察拟合基线在中间峰窗内的位置。",
+        "查看扣除背景后的有符号积分曲线，再核对积分窗、面积和基线标准误。"
+      ],
+      "verify": "为何这次积分得到负值，结果中也没有可解释的正峰质心？",
+      "method_anchor": "edge",
+      "sources": [
+        {
+          "label": "Felipe 等的实测谱与预边分析代码",
+          "url": "https://zenodo.org/records/22554443"
+        },
+        {
+          "label": "化石鲨鱼牙齿研究论文",
+          "url": "https://doi.org/10.1038/s41598-026-75019-9"
+        }
+      ],
+      "evidence": [
+        "services/validation/public/manifest.json"
+      ],
+      "evidence_sha256": {
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373"
+      }
+    },
+    {
+      "id": "lcf",
+      "title": "用称量结果核对双参考组分拟合",
+      "sample": "两份 Fe 胶带混合物，同批赤铁矿与磁铁矿参考谱",
+      "kind": "独立称量对照 · 2/3 达标",
+      "capabilities": [
+        "展平谱",
+        "双参考 LCF",
+        "质量分数换算"
+      ],
+      "summary": "用同批赤铁矿和磁铁矿的展平谱，在 7102–7432 eV 拟合混合物。先求吸收 Fe 原子的光谱系数，再按两相化学计量换算赤铁矿质量分数。",
+      "metric": "30–70 样品的赤铁矿质量分数为 33.35%（称量 31.8%，差 1.55 个百分点）。50–50 样品为 47.75%（称量 50.6%，差 2.85 个百分点）。两份均满足 ≤10 个百分点的逐样限值。",
+      "scope": "本演示选取完整三份胶带中达标的两份。第三份 70–30 在同一方案下为 55.76%，称量 70.5%，差 14.74 个百分点，整组未通过。算法与独立求解的数值一致性不能替代配方回收验证。",
+      "steps": [
+        "查看两种实测参考谱，确认使用展平谱及 7102–7432 eV 的拟合窗。",
+        "分别查看两份混合物的拟合曲线、残差和赤铁矿光谱系数，约为 0.3260 和 0.4690。",
+        "核对换算后的赤铁矿质量分数及称量值，再查看第三份样品的超限幅度。"
+      ],
+      "verify": "为何光谱系数 0.4690 换算后得到 47.75% 赤铁矿质量分数？",
+      "method_anchor": "lcf",
+      "sources": [
+        {
+          "label": "Praetz 等的称量记录与 Fe K 边原始数据",
+          "url": "https://doi.org/10.5281/zenodo.14959531"
+        },
+        {
+          "label": "配方、制样与实验方法",
+          "url": "https://doi.org/10.1371/journal.pone.0323678"
+        }
+      ],
+      "evidence": [
+        "evidence/experimental-acceptance/G03-Praetz.json",
+        "evidence/experimental-acceptance/closure/Fe-trace.json",
+        "package/app/xasweb/static/validation-closure.json"
+      ],
+      "evidence_sha256": {
+        "evidence/experimental-acceptance/G03-Praetz.json": "882607730176f0587014b959a837d30759c9e6d5f66c616d479b95d6badda2b8",
+        "evidence/experimental-acceptance/closure/Fe-trace.json": "24d37b9e7f51facbd8d407ad0766e7c7dab52af4dfc2f6011b57f0073d9868fa",
+        "package/app/xasweb/static/validation-closure.json": "5a10cf8c459b6b9f351ee274adffc2f93958363bf3cb02d520ab244e556191ee"
+      }
+    },
+    {
+      "id": "wavelet",
+      "title": "用同一条铜箔谱比较傅里叶变换和小波图",
+      "sample": "NSLS 退火 Cu 箔，10 K，Cu K 边",
+      "kind": "独立离散变换对照",
+      "capabilities": [
+        "k² 加权 χ(k)",
+        "复数傅里叶变换",
+        "Cauchy 小波"
+      ],
+      "summary": "傅里叶变换给出 R 空间的实部、虚部与幅值；Cauchy 小波图保留 k 方向的信息，可查看不同 k 区段对表观径向特征的贡献。",
+      "metric": "复数傅里叶变换在 196 个 R 点与直接求和的最大绝对差为 2.54 × 10⁻¹⁴。Cauchy 模值矩阵为 186 × 181，逐格与独立离散计算的最大绝对差为 5.27 × 10⁻¹⁵。",
+      "scope": "误差检验给定 k 权重、加窗、尺度和变换核。R 为未校正散射相移的表观径向坐标；识别散射元素还需要路径模型或独立结构证据。",
+      "steps": [
+        "先看 k²χ(k) 及 R 空间曲线，区分复数傅里叶变换的幅值、实部和虚部。",
+        "转到小波图，沿同一 R 位置比较不同 k 上的模值，再核对 k = 3–12 Å⁻¹ 的计算范围。"
+      ],
+      "verify": "同一 R 范围的信号集中在哪些 k 区段？图中哪些信息还不足以指认元素？",
+      "method_anchor": "wavelet",
+      "sources": [
+        {
+          "label": "NSLS 10 K 铜箔实测谱",
+          "url": "https://www.xaslib.xrayabsorption.org/spectrum/91/"
+        },
+        {
+          "label": "Cauchy 小波方法",
+          "url": "https://doi.org/10.2138/am-2003-0423"
+        }
+      ],
+      "evidence": [
+        "services/validation/public/manifest.json",
+        "evidence/experimental-acceptance/G04-Cu-FT.json",
+        "evidence/experimental-acceptance/G06-Cu-wavelet.json"
+      ],
+      "evidence_sha256": {
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373",
+        "evidence/experimental-acceptance/G04-Cu-FT.json": "83db183ef583d94c4b648898d8089f16954e7d8b870a4b2a24a5cc5639c28f97",
+        "evidence/experimental-acceptance/G06-Cu-wavelet.json": "3c8d6f729413f89f8676c60268dc9bc889765db0cb43a10d0151fbd2b2994c8b"
+      }
+    },
+    {
+      "id": "series",
+      "title": "按实测配比排列 Fe K 边谱",
+      "sample": "三份独立称量的 Fe 胶带混合物",
+      "kind": "状态矩阵逐点对照",
+      "capabilities": [
+        "已知状态坐标",
+        "归一化谱热图"
+      ],
+      "summary": "按赤铁矿实测质量分数排列三份谱，纵轴保留 31.8%、50.6%、70.5% 三个配方，横轴为光子能量。",
+      "metric": "三份谱各有 1,772 个共同能量点。3 × 1,772 热图矩阵与原处理谱逐点一致，最大绝对差为 0。",
+      "scope": "纵轴数值来自外部称量。颜色反映已测状态的归一化吸收，状态间隔中的颜色过渡没有对应的新样品；该系列也没有时间或反应速率标定。",
+      "steps": [
+        "先核对三条谱各自对应的称量质量分数，再切换到状态热图。",
+        "沿固定能量比较三条实测状态，区分状态轴的百分点间隔与谱强度变化。"
+      ],
+      "verify": "热图中哪三行有实际样品对应，纵轴相邻两行分别相差多少个百分点？",
+      "method_anchor": "series",
+      "sources": [
+        {
+          "label": "Praetz 等的称量记录与 Fe K 边原始数据",
+          "url": "https://doi.org/10.5281/zenodo.14959531"
+        },
+        {
+          "label": "配方、制样与实验方法",
+          "url": "https://doi.org/10.1371/journal.pone.0323678"
+        }
+      ],
+      "evidence": [
+        "services/validation/public/manifest.json",
+        "evidence/experimental-acceptance/G07-Praetz-composition.json"
+      ],
+      "evidence_sha256": {
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373",
+        "evidence/experimental-acceptance/G07-Praetz-composition.json": "02cacc4fb858ec58ba1bf63f23e49b21ac4e8bdeac2623ff48b9ab53714bc8c4"
+      }
+    },
+    {
+      "id": "decomposition",
+      "title": "分解五条 Fe K 边谱并检查重构误差",
+      "sample": "三份 Fe 胶带混合物及两种实测参考谱",
+      "kind": "矩阵重构对照",
+      "capabilities": [
+        "PCA 得分",
+        "双组分 MCR",
+        "重构误差"
+      ],
+      "summary": "把三份混合物和两份参考谱均作为待分解实测谱，在 7115–7200 eV 构成 5 × 340 的归一化吸收矩阵，查看 PCA 得分与双组分 MCR 谱形。",
+      "metric": "本组数据的 MCR 相对重构残差为 1.017%。五组初值中三组收敛，浓度系数随初值的最大跨度为 0.253。",
+      "scope": "PCA 得分符号可整体翻转。MCR 的因子还有旋转、尺度与排列的不确定性；给两条组分谱命名或报告物种丰度，需要另外锚定参考谱。",
+      "steps": [
+        "查看共同能窗内的五条谱与 PCA 得分，比较样品在统计坐标中的相对位置。",
+        "查看两条 MCR 组分谱与重构误差，将多初值结果的差异与残差一起解读。"
+      ],
+      "verify": "五条谱能够较好重构时，为什么仍不能直接给两个 MCR 组分命名？",
+      "method_anchor": "decomposition",
+      "sources": [
+        {
+          "label": "Praetz 等的称量记录与 Fe K 边原始数据",
+          "url": "https://doi.org/10.5281/zenodo.14959531"
+        },
+        {
+          "label": "配方、制样与实验方法",
+          "url": "https://doi.org/10.1371/journal.pone.0323678"
+        }
+      ],
+      "evidence": [
+        "services/validation/public/manifest.json",
+        "evidence/experimental-acceptance/G08-Praetz-check.json"
+      ],
+      "evidence_sha256": {
+        "services/validation/public/manifest.json": "2b77fc68f02a9c2e4cb23abc9469ec383970ec277ba50d20e750dcb978522373",
+        "evidence/experimental-acceptance/G08-Praetz-check.json": "da10f34608170584876cf5051c5e6d663855e7e910d8d58909b148e49837008e"
+      }
+    },
+    {
+      "id": "joint",
+      "title": "联合拟合两种温度的铜箔 EXAFS",
+      "sample": "Demeter 教程实测 Cu 箔 χ(k)，10 K 与 150 K",
+      "kind": "原生联合拟合对照",
+      "capabilities": [
+        "两谱联合 EXAFS 拟合",
+        "共享参数",
+        "逐谱参数"
+      ],
+      "summary": "给两条谱共用振幅和能量偏移，分别拟合各自的距离修正与均方相对位移 σ²。双谱同时约束同一套 Cu–Cu 第一壳层模型。",
+      "metric": "拟合收敛，六个自由参数与同设定的原生 Larch 联合拟合逐项一致。σ² 从 10 K 的 0.00374 Å² 变为 150 K 的 0.00519 Å²。",
+      "scope": "条件包括固定第一壳层配位数 N = 12。两条谱的 σ² 排序符合升温趋势；150 K 的 σ² 绝对值尚无独立测量对照。",
+      "steps": [
+        "查看模型的两条实测 χ(k)，核对 10 K 与 150 K 的温度标签。",
+        "在参数表区分两项共享参数与四项逐谱参数，再比较两条谱的拟合残差及各自的 σ²。"
+      ],
+      "verify": "若把两条谱的 σ² 也设为共享参数，还能用这个模型比较温度差异吗？",
+      "method_anchor": "structure",
+      "sources": [
+        {
+          "label": "Demeter 的 Cu 实测数据及联合拟合脚本",
+          "url": "https://github.com/bruceravel/demeter/tree/06afc8da08a5a7d5a26ee14992170fcf5dc67406/examples/cu"
+        }
+      ],
+      "evidence": [
+        "evidence/experimental-acceptance/G05-Cu-dual-temperature.json"
+      ],
+      "evidence_sha256": {
+        "evidence/experimental-acceptance/G05-Cu-dual-temperature.json": "f10a9635b6134eb88645d21a75eaddaf5dea6a3bdd45c5056cb83f5d62ef459c"
+      }
+    }
+  ]
+}

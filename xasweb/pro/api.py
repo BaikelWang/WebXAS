@@ -425,7 +425,10 @@ def save_calibration(project_id: str,request: CalibrationRequest):
 @router.post('/projects/demo')
 def create_demo():
     from pathlib import Path
-    source=Path(__file__).resolve().parents[1]/'data/pro-demo.zip'
+    app_root = Path(__file__).resolve().parents[1]
+    source = app_root / 'data/pro-demo.zip'
+    if not source.is_file():
+        source = app_root.parent / 'data/pro-demo.zip'
     if not source.is_file():raise ProjectError('demo_unavailable','演示工程尚未安装。')
     return store().import_archive(source.read_bytes()).model_dump(mode='json')
 
@@ -446,3 +449,60 @@ def compare_models(project_id: str,request: CompareRequest):
 def project_exception_handler(_, exc):
     status = 404 if exc.code == 'project_not_found' else 409 if exc.code in ('revision_conflict', 'plan_stale') else 422
     return JSONResponse(status_code=status, content={'code':exc.code,'message':exc.message,'details':exc.details,'object_id':exc.object_id})
+
+
+class PredictiveHoldoutRequest(Contract):
+    run_id: str
+    target_processing_id: str
+    kmin: float = Field(gt=0, le=40)
+    kmax: float = Field(gt=0, le=40)
+    kweight: int = Field(default=2, ge=0, le=3)
+
+
+@router.post('/projects/{project_id}/predictive-holdout')
+def predictive_holdout(project_id: str, request: PredictiveHoldoutRequest):
+    from .predictive_holdout import score_holdout
+    return score_holdout(store(), project_id, **request.model_dump())
+
+
+class FccCuTemplateRequest(Contract):
+    model_id: str
+    processing_id: str
+    path_ids: list[str] = Field(min_length=2, max_length=64)
+    model_temperature_K: float = Field(gt=0, le=600)
+    temperature_basis: Literal['reported', 'declared_shape_assumption']
+    fcc_structure_basis: str = Field(min_length=4, max_length=1000)
+    rmax: float = Field(default=5.10, ge=4.35, le=5.10)
+
+
+@router.post('/projects/{project_id}/fcc-cu-model-preview')
+def fcc_cu_model_preview(project_id: str, request: FccCuTemplateRequest):
+    from .fcc_cu import thermal_bindings
+    target=store()
+    project=target.read(project_id)
+    pp=next((item for item in project.processing if item.id==request.processing_id),None)
+    if pp is None or len(set(request.path_ids))!=len(request.path_ids) or not set(request.path_ids)<=set(p.id for p in project.paths):
+        raise ProjectError('fcc_inputs','Select an existing processing revision and distinct reviewed Cu paths.')
+    ds=next(d for d in project.datasets if d.id==pp.dataset_id)
+    if ds.element!='Cu' or ds.edge!='K':
+        raise ProjectError('fcc_scope','The requested template is for Cu K-edge data only.')
+    model=thermal_bindings(target,project,pp,request.path_ids,request.model_temperature_K,request.rmax,request.model_id)
+    model.notes+=f' Temperature basis: {request.temperature_basis}. User-supplied fcc basis: {request.fcc_structure_basis}'
+    return {'model':model.model_dump(mode='json'),'automatic_structure_identification':False,
+            'template_scope':'reviewed_single_phase_fcc_Cu','coordination_basis':'fixed_fcc_degeneracies',
+            'temperature_basis':request.temperature_basis}
+
+
+class CuReferenceForecastRequest(Contract):
+    run_id: str
+    facility_group: Literal['PF','APS','CLS','ESRF','other']
+    model_temperature_K: float = Field(ge=290,le=310)
+    temperature_basis: Literal['reported_sample_temperature','reported_room_temperature','unreported_assume_room_temperature']
+    sample_basis: Literal['independently_identified_fcc_Cu_foil']
+
+
+@router.post('/projects/{project_id}/fcc-cu-reference-forecast')
+def fcc_cu_reference_forecast(project_id: str, request: CuReferenceForecastRequest):
+    from .cu_reference_service import issue_reference_forecast
+    return issue_reference_forecast(store(),project_id,request.run_id,request.facility_group,
+                                    request.model_temperature_K,request.temperature_basis)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from ..reference_transfer import library_projection_only
 
 
 def add_series_trends(project, workflow, add, missing):
@@ -14,7 +15,7 @@ def add_series_trends(project, workflow, add, missing):
     labels=[]
     if numeric:
         xs=np.asarray([float(s) if s is not None else 0. for s in states])
-        axis=state_key
+        axis = series.get('state_axis_label') or state_key
     else:
         labels=list(dict.fromkeys(str(s) for s in states if s is not None))
         xs=np.asarray([float(labels.index(str(s))) if s is not None else 0. for s in states])
@@ -38,7 +39,7 @@ def add_series_trends(project, workflow, add, missing):
             arrays.update(stderr=np.asarray([float(e) if good else 0. for e,good in zip(errors,mask)]),stderr_valid=mask)
             panel.update(error_keys=['stderr'],error_valid_masks=['stderr_valid'])
         add('F10',100+n,title,title_en,arrays,[panel],[source],kind='trend',
-            method={'state_key':state_key,'state_axis':'measured numeric values' if numeric else 'explicit categorical labels; integers are display positions only',
+            method={'state_key':state_key,'state_axis':series.get('state_axis_basis') or ('measured numeric values' if numeric else 'explicit categorical labels; integers are display positions only'),
                     'missing_policy':'invalid values are blank in CSV and break plotted lines; zero placeholders are masked and never displayed',
                     'connection':'selected observation order, no smoothing, interpolation, or causal inference',
                     'missing_state_count':int((~state_valid).sum()), **(method or {})},
@@ -51,7 +52,7 @@ def add_series_trends(project, workflow, add, missing):
         values=[p.get(key) for p in points]
         valid=[usable(p) and isinstance(v,(int,float)) and not isinstance(v,bool) for p,v in zip(points,values)]
         emit(key,title,title_en,unit,values,valid,method={'quantity':key,'feature_definition':'see recorded workflow.features; no universal valence conversion'})
-    lcf_by_dataset={r['dataset_id']:r for r in workflow.get('lcf_results',[])}
+    lcf_by_dataset={r['dataset_id']:r for r in workflow.get('lcf_results',[]) if not library_projection_only(r)}
     references=list(dict.fromkeys(rid for r in lcf_by_dataset.values() for rid in r.get('reference_ids',[])))
     for index,rid in enumerate(references):
         values=[];valid=[]

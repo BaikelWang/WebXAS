@@ -13,9 +13,11 @@ function moduleTitle(f) {
   if(method.quantity==='reference_coefficients')return '参考组分系数';
   if(method.quantity==='objective_residual')return '拟合目标残差';
   if(method.quantity==='preedge_integral')return method.panel_title;
-  if(f.family==='F13')return f.title;
+  if(['F08','F09','F10','F11','F13'].includes(f.family) && f.title){
+    const sample=(f.sample_names||[]).find(name=>f.title.startsWith(name+' · '));
+    return sample ? f.title.slice(sample.length+3) : f.title;
+  }
   if(f.family==='F07')return `${String(method.space).toLowerCase()==='r'?'R':'k'} 空间${method.source_panel_index>0?'残差':'拟合'}`;
-  if(f.family==='F08'&&method.projection)return '结构示意 · '+method.projection;
   return FAMILY_NAMES[f.family]||f.title;
 }
 function figureCard(f,index) {
@@ -35,7 +37,7 @@ function figureCard(f,index) {
     <div class="figure-heading"><h3 title="${esc(f.title)}">${esc(moduleTitle(f))}</h3><span class="sample-badge" title="${esc(sample)}">${esc(sample)}</span></div>
     <button class="figure-open" data-zoom="${esc(f.id)}" aria-label="放大查看 ${esc(f.title)}"><img loading="lazy" decoding="async" src="${previewURL(f)}" alt="${esc(f.title)}"><span>放大查看 ↗</span></button>
     <div class="figure-analysis">
-    ${f.family==='F09'?'<p class="quantitation-note">组分定量仍有一份标样超出验证范围。<a href="/methods#lcf">查看验证</a></p>':''}${display.summary?`<p class="result-text">${esc(display.summary)}</p>`:''}
+    ${f.family==='F09'?'<p class="quantitation-note">参考系数的定量适用范围<a href="/methods#lcf">查看验证</a></p>':''}${display.summary?`<p class="result-text">${esc(display.summary)}</p>`:''}
     ${metrics.length?`<div class="metrics">${metrics.slice(0,2).map(m=>`<div><span>${esc(m.label)}</span><strong>${esc(metricValue(m))}</strong></div>`).join('')}</div>`:''}
     ${(display.notices||[]).length?`<div class="figure-notices">${display.notices.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}</div>
     <div class="figure-footer"><div class="download-actions"><details class="download-menu"><summary>下载图片</summary><div>${links||'<span>请重新生成图件</span>'}</div></details><details class="download-menu"><summary>下载数据</summary><div>${data||'<span>此图没有独立数据文件</span>'}</div></details></div>

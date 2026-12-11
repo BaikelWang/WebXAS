@@ -51,16 +51,55 @@ def _mapping_meaning(mapping):
             mapping.reference if mapping.mode != 'mu' else None)
 
 
+def _plain_energy_columns(header, width, dataset_id):
+    """Recognize a complete named table with an explicit eV/keV energy axis."""
+    axes = {f'energy{opening}{unit}{closing}': label
+            for opening, closing in [('_', ''), ('(', ')'), ('[', ']')]
+            for unit, label in [('ev', 'eV'), ('kev', 'keV')]}
+    declared = []
+    for line in header:
+        text = line.strip().lstrip('#;%').strip().lower()
+        if ':' in text or '=' in text:
+            continue
+        tokens = re.split(r'[,;\s]+', text)
+        if tokens[0] not in {*axes, 'i0', 'it', 'if', 'mu'} or not any(t in axes for t in tokens):
+            continue
+        if len(tokens) != width or sum(t in axes for t in tokens) != 1 or len(set(tokens)) != width:
+            raise ProjectError('mapping_ambiguous', '列名数量、能量轴或重复通道与数据表不一致，请核对。', dataset_id)
+        unit_token = next(t for t in tokens if t in axes)
+        columns = {('energy' if t in axes else t): i for i, t in enumerate(tokens)}
+        declared.append((columns, axes[unit_token]))
+    if not declared:
+        return None
+    if any(item != declared[0] for item in declared[1:]):
+        raise ProjectError('mapping_ambiguous', '数据表有互相冲突的列顺序或能量单位，请核对。', dataset_id)
+    return declared[0]
+
+
 def resolve_input_mapping(raw_text, dataset):
     """Reuse the existing declared-column resolver, refusing screening guesses."""
-    from ..automation import declared_columns, infer_mapping
+    from ..automation import declared_columns, infer_mapping, signal_mapping
     from ..import_formats import column_labels
-    table, header = parse_ascii(raw_text)
+    table, header = parse_ascii(raw_text, preview=True)
     if dataset.metadata.get('mapping_confirmed') is True:
         return dataset.mapping, 'user_confirmed', []
-    columns, _, declaration_error = declared_columns(header, table.shape[1])
+    columns, xdi_unit, declaration_error = declared_columns(header, table.shape[1])
     if declaration_error:
         raise ProjectError('mapping_ambiguous', '原文件的列声明存在冲突或单位不明，请确认列映射和 eV/keV 后再分析。', dataset.id)
+    plain = _plain_energy_columns(header, table.shape[1], dataset.id) if dataset.kind == 'mu' else None
+    if plain:
+        names, unit = plain
+        if columns:
+            if any(names.get(key) != position for key, position in columns.items()) or (xdi_unit and unit != xdi_unit):
+                raise ProjectError('mapping_ambiguous', 'XDI 与表头的列声明不一致，请确认列与单位。', dataset.id)
+        else:
+            signals = set(names) - {'energy'}
+            if signals not in ({'mu'}, {'i0', 'it'}, {'i0', 'if'}, {'i0', 'it', 'if'}):
+                raise ProjectError('mapping_requires_confirmation', '请确认表头中各探测通道或衍生量的含义。', dataset.id)
+            mapping, reason = signal_mapping(names, names['energy'], unit, header)
+            if mapping is None or reason == 'fluorescence_preferred_over_transmission':
+                raise ProjectError('mapping_ambiguous_signal', '请核对透射、荧光样品通道和测量模式。', dataset.id)
+            return mapping, 'named_table_' + mapping.mode, []
     if dataset.kind == 'chi':
         kcol = columns.get('k')
         chicol = next((columns[n] for n in ('chi', 'chi(k)') if n in columns), None)
@@ -68,7 +107,12 @@ def resolve_input_mapping(raw_text, dataset):
             return Mapping(energy=kcol, signal=chicol), 'declared_k_chi', []
         mapping, reason = None, 'confirm_chi_columns'
     else:
-        mapping, reason = infer_mapping(raw_text)
+        if 'energy' in columns and xdi_unit:
+            mapping,reason=signal_mapping(columns,columns['energy'],xdi_unit,header)
+        elif not np.isfinite(table).all():
+            mapping,reason=None,'confirm_columns_and_energy_unit'
+        else:
+            mapping, reason = infer_mapping(raw_text)
     if reason == 'fluorescence_preferred_over_transmission':
         raise ProjectError('mapping_ambiguous_signal', '文件同时包含透射与荧光样品通道，且未声明测量模式；请明确选择，不能沿用初筛的通道偏好。', dataset.id)
     if mapping is not None:
@@ -93,6 +137,11 @@ def prepare_input_mappings(store, project, intent):
     working, local = project.model_copy(deep=True), intent.model_copy(deep=True)
     by_id = {d.id: d for d in project.datasets}
     ids = list(dict.fromkeys(intent.dataset_ids + intent.reference_ids))
+    control_bindings = intent.conditions.get('geometry_controls',{})
+    if isinstance(control_bindings,dict):
+        control_ids=[v['reference_dataset_id'] for v in control_bindings.values()
+                     if isinstance(v,dict) and isinstance(v.get('reference_dataset_id'),str)]
+        ids=list(dict.fromkeys([*ids,*control_ids]))
     reference_request = intent.conditions.get('reference_calibration')
     if isinstance(reference_request, dict) and isinstance(reference_request.get('reference_dataset_id'), str):
         ids = list(dict.fromkeys([*ids, reference_request['reference_dataset_id']]))
@@ -135,9 +184,26 @@ def prepare_input_mappings(store, project, intent):
             blocked.add(did)
             issues.append({'code': getattr(exc, 'code', 'mapping_failed'), 'message': str(exc),
                            'dataset_id': did, 'severity': 'error'})
-    local.dataset_ids = [replacements.get(did, did) for did in local.dataset_ids]
-    local.reference_ids = [replacements.get(did, did) for did in local.reference_ids]
-    local.calibration_ids = {replacements.get(did, did): cid for did, cid in local.calibration_ids.items()}
+    local = local.model_copy(update={
+        'dataset_ids':[replacements.get(d,d) for d in local.dataset_ids],
+        'reference_ids':[replacements.get(d,d) for d in local.reference_ids],
+        'dataset_overrides':{replacements.get(d,d): v for d,v in local.dataset_overrides.items()},
+        'calibration_ids':{replacements.get(d,d): v for d,v in local.calibration_ids.items()}})
+    if isinstance(control_bindings,dict) and control_bindings:
+        updated={}
+        for target, binding in control_bindings.items():
+            if isinstance(binding,dict) and isinstance(binding.get('reference_dataset_id'),str):
+                ref_id=binding['reference_dataset_id']
+                binding={**binding,'reference_dataset_id':replacements.get(ref_id,ref_id)}
+                if ref_id in blocked:
+                    blocked.add(replacements.get(target,target))
+            updated[replacements.get(target,target)]=binding
+        local.conditions['geometry_controls']=updated
+    pairs = local.conditions.get('detector_repeats')
+    if pairs:
+        local.conditions['detector_repeats'] = {replacements.get(did,did):binding for did,binding in pairs.items()}
+    if local.lcf.get('target_reference_id') in replacements:
+        local.lcf['target_reference_id']=replacements[local.lcf['target_reference_id']]
     if isinstance(reference_request, dict):
         request = dict(reference_request)
         did = request.get('reference_dataset_id')
@@ -269,9 +335,18 @@ def _edge_prior(dataset, energy, mu, overrides, conditions):
         'absolute_calibration': False, 'energy_shift_applied': 0.0}
 
 
-def inspect_input(store, project_id, dataset):
+def inspect_input(store, project_id, dataset, *, allow_missing=False, return_mask=False):
     text = _raw(store, project_id, dataset)
-    table, header = parse_ascii(text)
+    table, header = parse_ascii(text, preview=allow_missing)
+    from .spectrum_quality import selected_rows
+    row_mask=selected_rows(table,dataset.mapping)
+    if allow_missing:
+        coord=table[:,dataset.mapping.energy]
+        if np.any(np.diff(coord[np.isfinite(coord)])<=0):
+            raise ProjectError('invalid_grid','有限能量坐标须严格递增。',dataset.id)
+        table=table[row_mask]
+        if len(table)<40:
+            raise ProjectError('insufficient_points','所选通道有效测点少于 40 个。',dataset.id)
     if dataset.metadata.get('mapping_confirmed') is not True:
         declared, _, _ = resolve_input_mapping(text, dataset)
         if _mapping_meaning(declared) != _mapping_meaning(dataset.mapping):
@@ -294,15 +369,15 @@ def inspect_input(store, project_id, dataset):
         if x[0] < 0:
             raise ProjectError('invalid_k', 'k must be nonnegative.', dataset.id)
     elif dataset.kind == 'mu':
-        x, y, _ = construct_mu(text, mapping)
+        x, y, _ = construct_mu(text, mapping, table_header=(table,header))
     else:
         raise ProjectError('not_spectrum', 'Support materials cannot enter automatic spectrum processing.', dataset.id)
-    return x, y
+    return (x,y,row_mask) if return_mask else (x,y)
 
 
 def estimate_reference_calibration(store, project_id, reference_dataset_id, target_energy_eV,
         *, standard_confirmed=False, note='', search_half_width_eV=30.0, max_shift_eV=20.0,
-        applicability_conditions=None):
+        applicability_conditions=None, adapt_search=False):
     """Estimate reference drift without touching any sample chemical shift.
 
     The target must use the same *maximum raw-mu first derivative* definition.
@@ -322,10 +397,24 @@ def estimate_reference_calibration(store, project_id, reference_dataset_id, targ
     if not 2000 <= target_energy_eV < 200000 or not 5 <= search_half_width_eV <= 100 or not 0 < max_shift_eV <= 100:
         raise ProjectError('reference_calibration_range', '参考校准参数超出当前硬 X 射线方法的显式范围。')
     energy, mu = inspect_input(store, project_id, reference)
+    requested_width=search_half_width_eV
+    if adapt_search:
+        # Shrink only for sampling/coverage. Do not optimize a drift against a desired value.
+        # Keep enough room for the declared possible instrument drift on either side.
+        lower=max(5.0,max_shift_eV+1.0)
+        for width in np.arange(search_half_width_eV, lower-1e-9, -1.0):
+            inside=energy[(energy>=target_energy_eV-width)&(energy<=target_energy_eV+width)]
+            if (energy[0]<=target_energy_eV-width and energy[-1]>=target_energy_eV+width
+                    and len(inside)>=8 and np.max(np.diff(inside),initial=0)<=5):
+                search_half_width_eV=float(width)
+                break
     lo, hi = target_energy_eV - search_half_width_eV, target_energy_eV + search_half_width_eV
     use = (energy >= lo) & (energy <= hi)
     if lo < energy[0] or hi > energy[-1] or use.sum() < 8 or np.max(np.diff(energy[use]), initial=0) > 5:
         raise ProjectError('reference_calibration_coverage', '参考谱未完整覆盖校准搜索窗，或采样不足；不外推标准样边位。', reference_dataset_id)
+    signal_in_window = mu[use]
+    if np.all(signal_in_window == signal_in_window[0]):
+        raise ProjectError('reference_calibration_feature', '参考谱在校准搜索窗内没有信号变化，请检查标准样及信号列。', reference_dataset_id)
     derivative = np.gradient(mu, energy, edge_order=2)
     positions = np.flatnonzero(use)
     index = int(positions[np.argmax(derivative[use])])
@@ -339,7 +428,7 @@ def estimate_reference_calibration(store, project_id, reference_dataset_id, targ
         uncertainty_basis='not_estimated', conditions=dict(applicability_conditions or {}),
         applicability_note=(str(note).strip() + f'\nCalibration algorithm v1: maximum numpy.gradient(raw mu, measured energy, edge_order=2), no smoothing; '
             f'observed feature {energy[index]:.12g} eV, same-definition standard target {target_energy_eV:.12g} eV, '
-            f'search [{lo:.12g},{hi:.12g}] eV, applied target-minus-observed {shift:.12g} eV. '
+            f'requested half-width {requested_width:g} eV; sampling-supported half-width {search_half_width_eV:g} eV; search [{lo:.12g},{hi:.12g}] eV, applied target-minus-observed {shift:.12g} eV. '
             f'Original reference sha256={reference.raw_file.sha256}. Statistical calibration uncertainty not estimated; sample edges never aligned.'))
 
 
@@ -397,12 +486,19 @@ def prepare_repeat_merges(store, project, intent):
             energies.append(x)
             signals.append(y)
         merged = merge_scan_arrays(energies, signals)
+        consistency = None
+        if intent.guided_version:
+            from .repeat_quality import compare_repeats
+            consistency = compare_repeats(energies,signals,merged)
         lo, hi = float(merged['energy'][0]), float(merged['energy'][-1])
         arrays = {name: save_array(store, project.id, merged[name]) for name in ('energy', 'mu', 'scatter', 'weights')}
         for index, x in enumerate(energies):
             arrays['source_common_mask_' + str(index)] = save_array(store, project.id, (x >= lo) & (x <= hi))
         raw = '# Processing.state: mu\n# Repeat merge: confirmed independent original observations; arithmetic mean on measured intersection\n'
         raw += '\n'.join(f'{x:.17g} {y:.17g}' for x, y in zip(merged['energy'], merged['mu'])) + '\n'
+        group_settings = [local.dataset_overrides.get(d.id, {}) for d in scans]
+        if any(settings != group_settings[0] for settings in group_settings):
+            raise ProjectError('repeat_override_conflict', '同组扫描的逐谱设置有差异，请统一设置或分开处理。')
         first = scans[0]
         merged_dataset = Dataset(id='ds_merge_' + uuid4().hex, filename=first.sample_id + '-merged-repeats.dat',
             raw_file=store.put_asset(project.id, raw.encode(), 'merged-repeats.dat'), raw_text=raw,
@@ -418,6 +514,10 @@ def prepare_repeat_merges(store, project, intent):
                 'reference_energy_shifts_eV': shifts, 'reference_calibration_ids': calibration_ids,
                 'calibration_policy': 'reference shifts applied once to original scan energies before merge; no sample edge alignment',
                 'input_mapping': 'merged direct mu(E), energy in eV; original channel mappings remain on source datasets'})
+        if group_settings[0]:
+            local.dataset_overrides[merged_dataset.id] = group_settings[0]
+        for scan in scans:
+            local.dataset_overrides.pop(scan.id, None)
         working.datasets.append(merged_dataset)
         for dataset in scans:
             replacements[dataset.id] = merged_dataset.id
@@ -425,7 +525,7 @@ def prepare_repeat_merges(store, project, intent):
         records.append({'dataset_ids': [d.id for d in scans], 'merged_dataset_id': merged_dataset.id,
                         'state': 'merged', 'method': merged['method'], 'common_energy_range_eV': [lo, hi],
                         'source_common_mask_arrays': {d.id: arrays['source_common_mask_' + str(i)].model_dump(mode='json') for i, d in enumerate(scans)},
-                        'reference_energy_shifts_eV': shifts, 'noise': 'unknown'})
+                        'reference_energy_shifts_eV': shifts, 'noise': 'unknown', 'consistency': consistency})
     local.dataset_ids = list(dict.fromkeys(replacements.get(did, did) for did in intent.dataset_ids))
     return working, local, {'stage': 'repeat_scans', 'rule': 'confirmed_independent_same_state_merge_v1',
         'reason': '只合并明确独立、完全相同测量状态的重复扫描；保留原始谱、公共范围掩码和散布，插值不增加信息量。',
@@ -433,10 +533,10 @@ def prepare_repeat_merges(store, project, intent):
         'alternatives': records}
 
 
-def propose_parameters(store, project, dataset, overrides=None, conditions=None, calibration_id=None, *, normalization_only=False):
+def propose_parameters(store, project, dataset, overrides=None, conditions=None, calibration_id=None, *, normalization_only=False, guided_processing=False, guided_rules=False):
     """Select only measured windows. Return Parameters, mask, issues, evidence."""
     overrides, conditions = dict(overrides or {}), dict(conditions or {})
-    x, y = inspect_input(store, project.id, dataset)
+    x, y, row_mask = inspect_input(store, project.id, dataset, allow_missing=guided_rules and dataset.kind=='mu',return_mask=True)
     issues = []
     calibration = None
     if calibration_id:
@@ -464,7 +564,16 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
     from larch.xafs.xafsutils import ETOK
     shift = float(overrides.get('energy_shift', 0)) + (calibration.value if calibration else 0)
     energy = x + shift
-    e0, known_next_edge, edge_prior = _edge_prior(dataset, energy, y, overrides, conditions)
+    try:
+        e0, known_next_edge, edge_prior = _edge_prior(dataset, energy, y, overrides, conditions)
+    except ProjectError as exc:
+        bound=conditions.get('geometry_controls',{}).get(dataset.id)
+        if not guided_rules or not exc.code.startswith('edge_search_') and not (bound and exc.code=='declared_edge_coverage'):
+            raise
+        from .spectrum_quality import measured_domain
+        _,reason,comparison=measured_domain(store,project,dataset,conditions,energy,y,None,None,shift)
+        details=comparison.get('single_edge_check',comparison)
+        raise ProjectError(reason,details['summary'],dataset.id,details) from exc
     if edge_prior['identity'] == 'unknown':
         issues.append(_issue('unknown_edge_descriptive', '元素或吸收边未确定：当前仅执行描述性处理；全谱 E₀ 不代表已核实边身份，也不构成绝对校准。', dataset.id))
     if not energy[0] < e0 < energy[-1]:
@@ -487,8 +596,39 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
         mask = energy < float(cutoff) - 30.0
         if not mask.all():
             issues.append(_issue('following_edge_excluded', 'Points within 30 eV of the known/declared following edge and above are excluded by a preserved mask.', dataset.id, 'info'))
+    early = None
+    qc_reason='coverage'
+    comparison=None
+    if guided_rules:
+        from .spectrum_quality import UNRESOLVED_EDGES, WIDE_EXAFS_UNSUPPORTED, measured_domain
+        end,qc_reason,comparison=measured_domain(store,project,dataset,conditions,energy,y,e0,
+                                                 float(cutoff)-30 if cutoff is not None else None,shift,
+                                                 explicit_origin=overrides.get('e0') is not None,
+                                                 search_range=edge_prior.get('search_range_eV'))
+        if qc_reason in UNRESOLVED_EDGES:
+            details=comparison.get('single_edge_check',comparison)
+            raise ProjectError(qc_reason,details['summary'],dataset.id,details)
+        if qc_reason=='unstable_postedge' and end is not None and not conditions.get('geometry_controls',{}).get(dataset.id):
+            from .native_scale import early_support
+            from .normalization_check import FIT_KEYS
+            if not set(overrides).intersection(FIT_KEYS):
+                early = early_support(energy[mask],y[mask],e0,end,comparison.get('single_edge_check'))
+                if early and early['continuum_supported']:
+                    available=energy[mask]
+                    end=float(available[min(len(available)-1,np.searchsorted(available,e0+300.))])
+        if end is not None and qc_reason not in ('coverage','control_inconclusive'):
+            mask &= energy<=end
+            message=(comparison['summary'] if qc_reason.startswith('control_') else
+                     f'约 {end:.0f} eV 后测量不连续或信号持续失稳，已保留原始行并限制工作能窗。')
+            if early:
+                message='原信号的早期限窗已记录，正在从同一谱的边前趋势与连续实测点核对可描述的近边范围。'
+            issues.append(_issue('postedge_support',message,dataset.id))
+        if qc_reason=='control_inconclusive':
+            issues.append(_issue('geometry_control_inconclusive',comparison['summary'],dataset.id))
+        if not row_mask.all():
+            issues.append(_issue('nonfinite_rows',f'所选通道有 {int((~row_mask).sum())} 行非有限值，原件和逐行掩码已保留。',dataset.id))
     supported = energy[mask]
-    if len(supported) < 40 or supported[-1] <= e0 + 40:
+    if len(supported) < 40 or (supported[-1] <= e0 + 40 and not early):
         raise ProjectError('short_postedge', 'Insufficient post-edge coverage for the supported normalization/background workflow.', dataset.id)
     spacing = float(np.median(np.diff(supported)))
     margin = max(spacing, 0.01)
@@ -497,7 +637,12 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
     if pre1 >= pre2 - 10:
         pre2 = min(-10.0, pre1 / 3)
     norm2 = min(700.0, float(supported[-1] - e0 - margin))
+    if qc_reason=='control_inconclusive':
+        norm2=min(norm2,150.)
     norm1 = min(150.0, max(30.0, norm2 / 3))
+    if early and supported[-1]<=e0+40:
+        norm1 = 12.
+        norm2 = min(27., float(supported[-1]-e0-margin))
     near = energy[(energy >= e0 - 15) & (energy <= e0 + 30)]
     if len(near) < 8 or np.max(np.diff(near), initial=0) > 5:
         issues.append(_issue('sparse_near_edge', 'Near-edge sampling is sparse; derivative features and E0 require review.', dataset.id))
@@ -509,6 +654,12 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
     slope_scale = max(float(np.percentile(np.abs(slopes), 75)), np.finfo(float).eps)
     near_pairs = (energy[1:-1] >= e0 - 30) & (energy[1:-1] <= e0 + 50)
     reversals = (slopes[:-1] * slopes[1:] < 0) & (np.minimum(np.abs(slopes[:-1]), np.abs(slopes[1:])) > 20 * slope_scale)
+    if guided_rules:
+        # A resolved white-line crest turns smoothly over several samples.
+        # An isolated jump and return gives two adjacent steep slopes while
+        # the intervals immediately outside them return to the baseline.
+        outer=np.maximum(np.r_[np.inf,np.abs(slopes[:-2])],np.r_[np.abs(slopes[2:]),np.inf])
+        reversals &= np.minimum(abs(slopes[:-1]),abs(slopes[1:]))>2.5*np.maximum(outer,slope_scale)
     if np.any(near_pairs & reversals):
         raise ProjectError('suspected_edge_spike', 'An isolated jump-and-return spike intersects the edge region; inspect original points before processing.', dataset.id)
     declared_ek0 = overrides.get('ek0')
@@ -516,6 +667,13 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
     if not supported[0] < ek0 < supported[-1]:
         raise ProjectError('ek0_coverage', 'E→k 原点必须位于处理保留的实测能区内。', dataset.id)
     kgrid = np.floor(np.sqrt((supported[-1] - ek0) * ETOK) / .05) * .05
+    short_scan = guided_processing and kgrid < 5.5 and not set(overrides).intersection(
+        {'kmin','kmax','dk','rbkg','kweight','bkg_kmax','bkg_kweight'})
+    if guided_rules and qc_reason in WIDE_EXAFS_UNSUPPORTED:
+        if set(overrides).intersection({'kmin','kmax','dk','rbkg','kweight','bkg_kmax','bkg_kweight'}):
+            raise ProjectError('postedge_support','当前实测依据不足以支持所指定的 EXAFS 参数，请核对原测量及配对观测。',dataset.id)
+        short_scan=True
+    normalization_only = normalization_only or short_scan or bool(early)
     dk = float(overrides.get('dk', 1.0))
     kmax = min(12.0, np.floor((kgrid - dk / 2 - .05) * 10) / 10)
     kmin = 2.0 if kmax > 3.1 else .5
@@ -523,7 +681,16 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
                 'nnorm': 2 if norm2 - norm1 >= 150 else 1}
     if not normalization_only:
         settings.update(kmin=kmin, kmax=kmax, dk=dk, bkg_kmax=float(kgrid), rbkg=1.0)
+    automatic_norm = {key: settings[key] for key in ('pre1','pre2','norm1','norm2','nnorm')}
+    width = automatic_norm['norm2']-automatic_norm['norm1']
+    if width < 30:
+        automatic_norm['nnorm'] = 0
     settings.update(overrides)
+    if guided_rules and 'nnorm' not in overrides and settings['norm2'] > settings['norm1']:
+        # Retain the established WebXAS wide-window policy. Very narrow windows
+        # cannot support curvature; the pinned Larch implementation uses 30 eV.
+        width = settings['norm2'] - settings['norm1']
+        settings['nnorm'] = 0 if width < 30 else 1 if width < 150 else 2
     parameters = Parameters.model_validate(settings)
     if not normalization_only and parameters.kmax + parameters.dk / 2 > kgrid + 1e-10:
         raise ProjectError('ft_coverage', 'Requested FT taper exceeds the measured/background-supported k range.', dataset.id)
@@ -532,18 +699,67 @@ def propose_parameters(store, project, dataset, overrides=None, conditions=None,
         selected = supported[(supported >= parameters.e0 + lo) & (supported < parameters.e0 + hi)]
         if parameters.e0 + lo < supported[0] or parameters.e0 + hi > supported[-1] or len(selected) < count:
             raise ProjectError(code, 'Selected normalization windows lack sufficient measured points; the input was not repaired.', dataset.id)
+    norm_check = None
+    if guided_rules:
+        from .normalization_check import FIT_KEYS, check_normalization
+        chosen = {key: getattr(parameters,key) for key in FIT_KEYS}
+        from .native_scale import native_scale
+        shape=comparison.get('single_edge_check')
+        if not early:
+            norm_check = check_normalization(supported,y[mask],e0,automatic_norm,chosen,overrides,
+                                              shape,dataset.raw_file.sha256)
+        if not norm_check or norm_check['status']!='unresolved':
+            scale_check=native_scale(supported,y[mask],e0,automatic_norm,chosen,overrides,
+                                     shape,dataset.raw_file.sha256,early,
+                                     accepted_fit=(norm_check or {}).get('selected_fit'))
+            if scale_check and scale_check['status']=='preedge_precision_note':
+                issues.append(_issue('preedge_precision_note',scale_check['summary'],dataset.id,'info'))
+            else:
+                norm_check=scale_check or norm_check
+        if norm_check and norm_check['status']=='unresolved':
+            raise ProjectError('normalization_unresolved',norm_check['summary'],dataset.id,norm_check)
+        if norm_check:
+            if set(overrides).intersection({'ek0','kmin','kmax','dk','kweight','rbkg','bkg_kmax',
+                                           'bkg_kweight','bkg_input_scale','bkg_nclamp','bkg_clamp_lo',
+                                           'bkg_clamp_hi','bkg_uncertainty'}):
+                raise ProjectError('normalization_exafs_unsupported',
+                                   '当前局部归一化仅支持近边；请核对已指定的 EXAFS 设置。',dataset.id,norm_check)
+            chosen = norm_check['selected_fit']
+            if chosen is not None:
+                parameters = parameters.model_copy(update={k:chosen[k] for k in FIT_KEYS})
+            lo,hi = norm_check['output_range_eV']
+            mask &= (energy>=lo) & (energy<=hi)
+            supported = energy[mask]
+            if norm_check.get('method')=='native-amplitude-support-v2':
+                near=supported[(supported>=e0-40.)&(supported<=e0+65.)]
+                norm_check['interpretation_range_eV']=[float(near[0]),float(near[-1])] if len(near) else None
+            normalization_only = True
+            code='descriptive_signal_only' if norm_check['status']=='descriptive_only' else 'local_normalization_only'
+            issues.append(_issue(code,norm_check['summary'],dataset.id))
     if calibration is None and not dataset.metadata.get('reference_calibration_ids'):
         issues.append(_issue('uncalibrated_energy', 'Energy is compared on the supplied scale; sample edges were not shifted into alignment.', dataset.id, 'info'))
     if dataset.mapping.mode == 'fluorescence':
         issues.append(_issue('fluorescence_correction_unverified', 'No dead-time or self-absorption correction was invented. Quantitative interpretation needs verified external correction provenance.', dataset.id))
-    evidence = {'input_kind': 'mu', 'measured_energy_range_eV': [float(energy[0]), float(energy[-1])],
-                'background_energy_limit_eV': float(supported[-1]), 'excluded_points': int((~mask).sum()),
+    evidence = {'short_scan_normalization': bool(short_scan), 'input_kind': 'mu', 'measured_energy_range_eV': [float(energy[0]), float(energy[-1])],
+                'background_energy_limit_eV': float(supported[-1]), 'excluded_points': int((~mask).sum()+(~row_mask).sum()),
                 'k_coverage': None if normalization_only else float(kgrid), 'e0_role': 'normalization boundary; distinct from reference calibration and fitted delta E0',
                 'calibration_shift_eV': calibration.value if calibration else 0.0,
                 'edge_search_prior': edge_prior, 'next_edge_limit_eV': cutoff,
                 'sample_edge_alignment': False, 'data_smoothing': False,
                 'normalization_selection': 'measured coverage and positive signed edge jump; no FEFFIT objective'}
-    return parameters, mask if not mask.all() else None, issues, evidence
+    if norm_check:
+        evidence['normalization_check']=norm_check
+    if guided_rules:
+        single=comparison.pop('single_edge_check',None)
+        if single is not None:
+            evidence['single_edge_check']=single
+        evidence.update(usable_max_eV=float(supported[-1]),quality_domain=qc_reason,geometry_comparison=comparison,nonfinite_rows=int((~row_mask).sum()))
+    expanded=row_mask.copy()
+    expanded[row_mask]=mask
+    # A preserved all-true mask also permits valid selected channels when only
+    # unrelated detectors contain non-finite cells.
+    nonfinite_source=guided_rules and re.search(r'(?i)(?<![a-z])(?:nan|[+-]?inf(?:inity)?)(?![a-z])',_raw(store,project.id,dataset))
+    return parameters, expanded if nonfinite_source or not expanded.all() else None, issues, evidence
 
 
 def processing_fingerprint(dataset, parameters, calibration_id, calibration, mask):
@@ -559,17 +775,36 @@ def processing_fingerprint(dataset, parameters, calibration_id, calibration, mas
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def process_automatically(store, project, dataset, intent, context=None):
+def resolve_settings(store, project, dataset, intent):
+    from .auto_contracts import effective_operations
+    normalization_only = intent.task == 'xanes' or (
+        intent.task == 'series' and intent.series.get('near_edge_only') is True
+        and 'structural_fit' not in effective_operations(intent))
+    overrides = {**intent.processing_overrides, **intent.dataset_overrides.get(dataset.id, {})}
+    options = dict(overrides=overrides, conditions=intent.conditions,
+                   calibration_id=intent.calibration_ids.get(dataset.id))
+    if dataset.kind=='chi' and set(intent.dataset_overrides.get(dataset.id,{}))-{'kmin','kmax','dk','kweight'}:
+        raise ProjectError('chi_overrides','χ(k) 输入只支持变换窗口与权重。',dataset.id)
+    if normalization_only and set(intent.dataset_overrides.get(dataset.id,{})).intersection({'kmin','kmax','dk','kweight','rbkg','bkg_kweight'}):
+        raise ProjectError('xanes_overrides','当前仅作归一化，不能指定 EXAFS 窗口。',dataset.id)
+    params, mask, issues, ev = propose_parameters(store, project, dataset, **options,
+        normalization_only=normalization_only, guided_rules=bool(intent.guided_version), guided_processing=bool(intent.guided_version and intent.task=='process'))
+    normalization_only = normalization_only or ev.get('short_scan_normalization',False) or ev.get('normalization_check',{}).get('status') in ('local_only','descriptive_only')
+    return params, mask, issues, ev, normalization_only, overrides
+
+
+def process_automatically(store, project, dataset, intent, context=None, *, detector_review=None):
     if dataset.metadata.get('import_processing_state') in ('normalized', 'difference', 'background', 'chi_fit_table', 'r_space', 'q_space'):
         raise ProjectError('derived_input', '导入元数据已声明此谱为归一化/差谱/背景或其他衍生结果，不能作为原始 μ(E) 再做 AUTOBK。', dataset.id)
-    normalization_only = intent.task == 'xanes'
-    parameters, mask, issues, evidence = propose_parameters(store, project, dataset,
-        intent.processing_overrides, intent.conditions, intent.calibration_ids.get(dataset.id), normalization_only=normalization_only)
+    parameters, mask, issues, evidence, normalization_only, overrides = resolve_settings(store, project, dataset, intent)
     calibration_id = intent.calibration_ids.get(dataset.id)
     calibration = next((c for c in project.calibrations if c.id == calibration_id), None)
     fingerprint = processing_fingerprint(dataset, parameters, calibration_id, calibration, mask)
     fingerprint = hashlib.sha256(canonical({'base': fingerprint,
-        'normalization_only': normalization_only,
+        'normalization_only': normalization_only, 'normalization_status':evidence.get('normalization_check',{}).get('status'), 'parameter_origins': sorted(overrides), 'guided_version': intent.guided_version,
+        'quality_rule': 'measured-domain-v5-source-axis-1' if intent.guided_version else None,
+        'geometry_comparison': evidence.get('geometry_comparison'),
+        **({'detector_repeat':detector_review} if detector_review else {}),
         'check_background_stability': intent.conditions.get('check_background_stability', True)})).hexdigest()
     # Cache only identical, fully specified automatic processing from this same
     # source revision. Updated conditions and noise can never silently reuse it.
@@ -588,10 +823,58 @@ def process_automatically(store, project, dataset, intent, context=None):
     noise = NoiseSpec(source='unknown', assumptions=['No independent repeated-scan noise estimate supplied; no high-R region presumed signal-free.'])
     if context:
         context.heartbeat('automatic preprocessing: ' + dataset.id, .15)
-    selected = process_dataset(frozen, project.id, dataset.id, parameters, mask, calibration_id, noise,
-                               normalization_only=normalization_only)
+    from .guided_transform import retransform, repeat_support
+    extraction_key = None
+    prior = None
+    if intent.guided_version and not normalization_only:
+        neutral=parameters.model_copy(update={'kmin':2.,'kmax':12.,'dk':1.,'kweight':2})
+        extraction_key=processing_fingerprint(dataset,neutral,calibration_id,calibration,mask)
+        prior=next((p for p in reversed(project.processing)
+                    if p.dataset_id==dataset.id and p.metadata.get('extraction_key')==extraction_key
+                    and not p.metadata.get('automation_sensitivity')),None)
+    if prior is None:
+        check=evidence.get('normalization_check',{})
+        options={'normalization_only':normalization_only}
+        if check.get('status')=='descriptive_only':
+            options['pre_only']=check['pre_edge_line']
+        selected=process_dataset(frozen,project.id,dataset.id,parameters,mask,calibration_id,noise,**options)
+    else:
+        selected=retransform(store,project,prior,parameters)
+    pilot = None
+    support = None
+    if intent.guided_version and not normalization_only and dataset.metadata.get('independent_repeats_confirmed'):
+        support=repeat_support(store,project.id,dataset,selected,parameters)
+        if support and 'kmax' not in overrides and support['recommended_kmax']<parameters.kmax:
+            pilot=selected
+            parameters=parameters.model_copy(update={'kmax':support['recommended_kmax']})
+            selected=retransform(store,project,pilot,parameters)
+            pilot.metadata['automation_sensitivity']={'source_processing_id':selected.id,
+                'parameter':'kmax','purpose':'coverage-only pilot before independent repeat-scatter check'}
+        if support:
+            selected.metadata['repeat_scatter_support']=support
+    if extraction_key:
+        selected.metadata['extraction_key']=extraction_key
     selected.metadata.update(automation_fingerprint=fingerprint, auto_recipe='hard-xas-descriptive-v1',
                              auto_evidence=evidence, background_selection='first coverage-valid baseline; no final-fit score')
+    if detector_review:
+        selected.metadata['detector_repeat'] = detector_review
+    from .guided_settings import parameter_rows
+    selected.metadata['selection_role'] = 'baseline'
+    selected.metadata['parameter_selection'] = parameter_rows(parameters, dataset.kind, normalization_only, overrides, selected)
+    if evidence.get('normalization_check'):
+        selected.metadata['normalization_status']=evidence['normalization_check']['status']
+        if selected.metadata['normalization_status']=='descriptive_only':
+            selected.metadata['parameter_selection']=[row for row in selected.metadata['parameter_selection']
+                                                     if row['key'] in ('e0','pre1','pre2')]
+        for field in selected.metadata['parameter_selection']:
+            if field['key'] in ('norm1','norm2','nnorm') and field['key'] not in overrides:
+                field['source']='实测局部正阶跃与窗口扰动检验'
+    if support and 'kmax' not in overrides:
+        for field in selected.metadata['parameter_selection']:
+            if field['key']=='kmax':
+                field['source']='实测覆盖及重复扫描散布检验'
+    if dataset.kind == 'mu':
+        selected.metadata['metrics']['e0_method'] = evidence['edge_search_prior']['e0_estimator']['algorithm']
     if dataset.kind == 'mu' and evidence.get('edge_search_prior', {}).get('library_version'):
         selected.engine_versions['xraydb'] = evidence['edge_search_prior']['library_version']
     if dataset.metadata.get('reference_calibration_ids'):
@@ -599,7 +882,7 @@ def process_automatically(store, project, dataset, intent, context=None):
             'calibration_ids': dataset.metadata['reference_calibration_ids'],
             'energy_shifts_eV': dataset.metadata['reference_energy_shifts_eV'],
             'applied_once_before_merge': True, 'sample_edge_alignment': False}})
-    trials, alternatives = [], []
+    trials, alternatives = ([pilot] if pilot is not None else []), []
     if dataset.kind == 'mu' and not normalization_only and intent.conditions.get('check_background_stability', True):
         for delta in (-.1, .1):
             settings = parameters.model_dump(mode='json')
@@ -608,7 +891,13 @@ def process_automatically(store, project, dataset, intent, context=None):
             try:
                 if context:
                     context.heartbeat('background sensitivity: ' + dataset.id, .2)
-                candidate = process_dataset(frozen, project.id, dataset.id, settings, mask, calibration_id, noise)
+                base_trial=next((pp for pp in reversed(project.processing)
+                    if prior and pp.metadata.get('automation_sensitivity',{}).get('source_processing_id')==prior.id
+                    and pp.metadata.get('automation_sensitivity',{}).get('delta_angstrom')==delta),None)
+                if base_trial is not None:
+                    candidate=retransform(store,project,base_trial,type(parameters).model_validate(settings))
+                else:
+                    candidate = process_dataset(frozen, project.id, dataset.id, settings, mask, calibration_id, noise)
                 candidate.metadata['automation_sensitivity'] = {'source_processing_id': selected.id,
                     'parameter': 'rbkg', 'delta_angstrom': delta, 'not_statistical_uncertainty': True}
                 trials.append(candidate)

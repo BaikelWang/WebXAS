@@ -10,7 +10,7 @@ import math
 
 from ..import_formats import column_labels, describe
 from ..ingest import parse_ascii
-from .auto_contracts import SUPPORTED_OPERATIONS, effective_operations, normalize_intent, validate_calibration_scope
+from .auto_contracts import SUPPORTED_OPERATIONS, effective_operations, normalize_intent, normalization_limit, validate_calibration_scope
 from .auto_processing import _raw, inspect_input, resolve_input_mapping
 from .contracts import ModelRevision
 from .projects import ProjectError, canonical
@@ -34,21 +34,34 @@ def _mapping_fields(dataset):
             _field('dataset.metadata.mapping_confirmed', '确认以上列含义', False, 'boolean')]
 
 
-def _inspect(store, project, dataset):
+def _inspect(store, project, dataset, *, with_curve=False, intent=None):
     result = {'dataset': dataset, 'state': dataset.metadata.get('import_processing_state', 'unknown'),
               'facts': [], 'error': None, 'preview': None, 'range': None}
     try:
         raw = _raw(store, project.id, dataset)
-        table, header = parse_ascii(raw)
-        result['preview'] = {'columns': column_labels(header, table.shape[1]), 'rows': table[:5].tolist()}
+        table, header = parse_ascii(raw,preview=with_curve)
+        result['preview'] = {'columns': column_labels(header, table.shape[1]), 'rows': [[float(v) if math.isfinite(v) else None for v in row] for row in table[:5]]}
         declaration = describe(raw, dataset.filename, dataset.kind)
         result['state'] = dataset.metadata.get('import_processing_state') or declaration.get('processing_state', 'unknown')
         mapping, source, _ = resolve_input_mapping(raw, dataset)
         resolved = dataset.model_copy(deep=True)
         resolved.mapping = mapping
         result['dataset'] = resolved
-        x, _ = inspect_input(store, project.id, resolved)
+        x, signal = inspect_input(store, project.id, resolved,allow_missing=with_curve and resolved.kind=='mu')
+        if intent and intent.task!='plot' and not intent.use_existing_processing and with_curve and resolved.kind=='mu' and result['state'] not in ('normalized','difference','background','chi_fit_table'):
+            from .spectrum_quality import evaluate_source
+            try:
+                result['quality']=evaluate_source(store,project,resolved,intent)
+            except (ValueError,RuntimeError) as exc:
+                result['quality']=[{'dataset_id':dataset.id,'scope':'near_edge','status':'inconclusive','summary':str(exc),'action':'核对样品条件','evidence':{}}]
+        if intent and intent.conditions.get('detector_repeats', {}).get(dataset.id):
+            from .detector_binding import add_detector_assessment
+            result['quality'] = add_detector_assessment(result.get('quality', []), store, project, resolved, intent)
         result['range'] = [float(x[0]), float(x[-1])]
+        if with_curve:
+            import numpy as np
+            ids = np.unique(np.linspace(0,len(x)-1,min(160,len(x)),dtype=int))
+            result['overview'] = [[float(x[i]),float(signal[i])] for i in ids]
         result['facts'].append({'dataset_id': dataset.id, 'key': 'mapping', 'value': mapping.model_dump(mode='json'),
             'unit': 'angstrom-1' if dataset.kind == 'chi' else mapping.energy_unit,
             'source': source, 'status': 'confirmed' if source == 'user_confirmed' else 'resolved'})
@@ -85,6 +98,33 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
             fields = identity_fields(d) if error['code'] == 'header_identity_conflict' else _mapping_fields(d) if mapping_error else []
             add(error['code'], error['message'], did, fields, preview=record['preview'])
             continue
+        conflict=next((item for item in record.get('quality',[]) if
+                       item['evidence'].get('reason') in ('paired_edge_conflict','single_edge_unresolved')),None)
+        if conflict and task!='plot':
+            add(conflict['evidence']['reason'],conflict['summary'],did)
+            continue
+        from .detector_binding import detector_limit
+        pair = next((q['evidence'].get('detector_repeat') for q in record.get('quality', [])
+                     if q['scope']=='near_edge'), None)
+        check = next((q['evidence']['normalization_check'] for q in record.get('quality', [])
+                      if q['scope'] == 'near_edge' and q.get('evidence', {}).get('normalization_check')), None)
+        if intent.use_existing_processing and not check and task != 'plot':
+            from .workflows import _existing_processing
+            try:
+                saved = _existing_processing(store, project, d)
+                check = saved.metadata.get('auto_evidence', {}).get('normalization_check')
+                pair = saved.metadata.get('detector_repeat')
+            except ProjectError:
+                pass
+        limitation = detector_limit(intent, pair) or normalization_limit(intent, check)
+        if limitation:
+            add(*limitation, did)
+            continue
+        if 'structural_fit' in operations and did in intent.dataset_ids:
+            from .spectrum_quality import fit_scope_problem
+            problem=next((msg for q in record.get('quality',[]) if (msg:=fit_scope_problem(project,intent,q))),None)
+            if problem:
+                add('exafs_coverage',problem,did,blocking=True)
         state = record['state']
         if d.kind == 'support':
             add('not_spectrum', '支持材料不能作为光谱分析。', did)
@@ -92,7 +132,12 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
         if task == 'plot' or intent.use_existing_processing:
             try:
                 from .workflows import _existing_processing
-                _existing_processing(store, project, record['dataset'])
+                d_resolved = record['dataset']
+                if d_resolved.mapping != d.mapping:
+                    d_resolved = next((x for x in reversed(project.datasets)
+                        if x.metadata.get('mapping_source_dataset_id')==d.id and x.raw_file==d.raw_file
+                        and x.mapping==d_resolved.mapping and (x.element,x.edge,x.conditions)==(d.element,d.edge,d.conditions)),d_resolved)
+                _existing_processing(store, project, d_resolved)
                 continue
             except (ValueError, RuntimeError) as exc:
                 if getattr(exc, 'code', '') != 'processing_required':
@@ -173,6 +218,11 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
             add('model_required', '请选择已有结构/路径模型；也可先完成基础处理与谱图。', fields=[
                 _field('intent.model_id', '已有模型', intent.model_id, 'select', [m.id for m in project.models])])
         else:
+            from .auto_models import transform_model, validate_information
+            try:
+                model = transform_model(model, intent.fit.get('transform_overrides'))
+            except ProjectError as exc:
+                add(exc.code, str(exc))
             if {b.dataset_id for b in model.bindings} != set(intent.dataset_ids):
                 add('model_dataset_scope', '模型必须恰好绑定本次选定样品；不能自动删改观测。')
             relation = intent.series.get('relation', 'independent') if task == 'series' else 'provided_model'
@@ -195,7 +245,7 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
                     if binding.noise.source == 'unknown' and not intent.fit.get('noise'):
                         add('noise_unspecified', '处理版本缺失，且该模型未单独声明噪声。', binding.dataset_id)
                     continue
-                if intent.processing_overrides or intent.calibration_ids.get(dataset.id, pp.calibration_id) != pp.calibration_id:
+                if intent.processing_overrides or intent.dataset_overrides.get(dataset.id) or intent.calibration_ids.get(dataset.id, pp.calibration_id) != pp.calibration_id:
                     add('model_processing_override', '拟合复用模型绑定的处理版本。请在专业工作台保存新处理版本和模型。', dataset.id)
                 try:
                     validate_fit_input(store, project.id, dataset, pp, binding, intent.fit.get('noise'))
@@ -206,6 +256,8 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
             try:
                 from .parameters import compile_model
                 compiled = compile_model(model, project.paths)
+                if intent.guided_version or intent.fit.get('transform_overrides'):
+                    validate_information(model, compiled)
                 if not compiled.free_ids:
                     add('no_free_parameters', '所选模型全部参数固定，仅适用于模型预览。')
                 for issue in compiled.diagnostics:
@@ -325,7 +377,7 @@ def _questions(store, project, intent, inspected, *, explicit_scope=True):
     return questions
 
 
-def preflight(store, project, value):
+def preflight(store, project, value, *, include_guidance=False):
     intent = normalize_intent(value)
     by_id = {d.id: d for d in project.datasets}
     selected = list(dict.fromkeys(intent.dataset_ids + intent.reference_ids))
@@ -334,8 +386,38 @@ def preflight(store, project, value):
     request = intent.conditions.get('reference_calibration')
     if isinstance(request, dict) and isinstance(request.get('reference_dataset_id'), str) and request['reference_dataset_id'] in by_id:
         selected = list(dict.fromkeys([*selected, request['reference_dataset_id']]))
-    inspected = {did: _inspect(store, project, by_id[did]) for did in selected}
-    questions = _questions(store, project, intent, inspected)
+    from .geometry_contract import geometry_questions
+    from .detector_binding import detector_questions
+    geometry_errors = geometry_questions(project, intent)
+    detector_errors = detector_questions(project, intent)
+    # Incomplete pair declarations can be edited in the workbench. Never run
+    # a comparison on such a pair or mark the incomplete preflight as ready.
+    rejected = ({'geometry_controls'} if geometry_errors else set()) | ({'detector_repeats'} if detector_errors else set())
+    check_intent = intent if not rejected else intent.model_copy(update={
+        'conditions': {k:v for k,v in intent.conditions.items() if k not in rejected}})
+    inspected = {did: _inspect(store, project, by_id[did], with_curve=bool(intent.guided_version),intent=check_intent) for did in selected}
+    questions = geometry_errors + detector_errors + _questions(store, project, intent, inspected)
+    settings = []
+    if intent.guided_version:
+        from .guided_settings import previews
+        settings, errors = previews(store,project,check_intent,inspected)
+        for did,code,message in errors:
+            if not any(q['code']==code and q['dataset_id']==did for q in questions):
+                manual = bool(intent.processing_overrides or intent.dataset_overrides.get(did))
+                questions.append({'code':code, 'dataset_id':did, 'dataset_ids':[did],
+                    'blocking':manual or len(errors)==len(settings), 'task_impacts':[intent.task],
+                    'message':message,'fields':[], 'preview':None})
+    from .auto_contracts import independent_processing_batch
+    if independent_processing_batch(intent):
+        per_sample = {'single_edge_unresolved', 'normalization_unresolved', 'detector_repeat_unstable'}
+        pending = {q['dataset_id'] for q in questions if q['code'] in per_sample}
+        blocked = {q.get('dataset_id') for q in questions if q['blocking'] and q['code'] not in per_sample}
+        ready = any(row['dataset_id'] in intent.dataset_ids and row['dataset_id'] not in pending | blocked
+                    and row.get('fields') for row in settings)
+        if ready:
+            for question in questions:
+                if question['code'] in per_sample:
+                    question['blocking'] = False
     actions = []
     incompatible = {'not_spectrum', 'xanes_requires_mu', 'derived_input', 'external_plot_state', 'joint_cross_edge'}
     # Alternatives retain only this plan's scoped facts/intent; changing target
@@ -345,7 +427,7 @@ def preflight(store, project, value):
         if intent.requested_operations is not None:
             alternative_value['requested_operations'] = [op for op in intent.requested_operations if op in SUPPORTED_OPERATIONS[task]]
         alternative = normalize_intent(alternative_value)
-        checks = questions if task == intent.task else _questions(store, project, alternative, inspected)
+        checks = questions if task == intent.task else geometry_questions(project,alternative) + _questions(store, project, alternative, inspected)
         blockers = [q for q in checks if q['blocking']]
         state = 'not_applicable' if any(q['code'] in incompatible for q in blockers) else 'needs_input' if blockers else 'ready'
         actions.append({'task': task, 'state': state, 'reason': blockers[0]['message'] if blockers else '输入声明可进入此流程；数值覆盖和科学诊断将在运行中继续检查。'})
@@ -371,15 +453,22 @@ def preflight(store, project, value):
         capabilities.append({'id': operation, 'label': label, 'available': available,
                              'selected': selected_operation, 'reason': reason})
     facts = [fact for record in inspected.values() for fact in record['facts']]
+    quality=[q for row in inspected.values() for q in row.get('quality',[])]
     evidence = {'policy_version': POLICY_VERSION, 'project': project.model_dump(mode='json'),
                 'effective_intent': effective, 'facts': facts, 'questions': questions}
+    if intent.guided_version:
+        evidence['guided_settings'] = settings
+        evidence['quality_assessments'] = quality
     fingerprint = hashlib.sha256(canonical(evidence)).hexdigest()
     labels = {'process': '基础处理与谱图', 'xanes': 'XANES 比较', 'exafs': '已有模型 EXAFS', 'series': '真实状态序列', 'plot': '复用处理结果绘图'}
     count = sum(q['blocking'] for q in questions)
     functions = '、'.join(operation_labels[op] for op in selected_operations) or '基础／描述性分析'
     summary = f'{len(intent.dataset_ids)} 条样品谱 · {labels[intent.task]} · {functions} · ' + (f'需补充 {count} 项条件' if count else '输入声明已就绪')
+    if include_guidance and not intent.guided_version:
+        from .guided_settings import previews
+        settings,_ = previews(store,project,check_intent,inspected)
     return {'policy_version': POLICY_VERSION, 'project_id': project.id, 'revision': project.revision,
-        'facts': facts, 'questions': questions, 'available_actions': actions, 'capabilities': capabilities, 'effective_intent': effective,
+        'quality_assessments': quality, 'guided_settings': settings, 'facts': facts, 'questions': questions, 'available_actions': actions, 'capabilities': capabilities, 'effective_intent': effective,
         'plan_summary': summary, 'plan_fingerprint': fingerprint}
 
 

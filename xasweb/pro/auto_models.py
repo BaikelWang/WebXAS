@@ -10,7 +10,7 @@ import time
 import math
 from uuid import uuid4
 
-from .contracts import ModelRevision, NoiseSpec
+from .contracts import ModelRevision, NoiseSpec, TransformSpec
 from .larch_adapter import build_fit_spec, fit_snapshot
 from .parameters import compile_model
 from .projects import ProjectError
@@ -66,8 +66,39 @@ def deterministic_initial_sets(model, limit=3):
     return output
 
 
+def transform_model(model, overrides):
+    """Apply only explicit per-observation transform edits on an isolated model copy."""
+    if overrides is None or overrides == {}:
+        return model
+    if not isinstance(overrides, dict) or set(overrides) - {b.dataset_id for b in model.bindings}:
+        raise ProjectError('fit_transform_scope', '窗口覆盖必须对应所选模型已绑定的观测。')
+    updated = model.model_copy(deep=True)
+    allowed = {'kmin', 'kmax', 'rmin', 'rmax', 'kweight', 'dk', 'window'}
+    for b in updated.bindings:
+        edit = overrides.get(b.dataset_id, {})
+        if not isinstance(edit, dict) or set(edit) - allowed:
+            raise ProjectError('fit_transform', '窗口覆盖含无效字段。', b.dataset_id)
+        for key, val in edit.items():
+            if key != 'window' and (isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val)):
+                raise ProjectError('fit_transform', '窗口与权重必须是有限数值。', b.dataset_id)
+        try:
+            b.transform = TransformSpec.model_validate({**b.transform.model_dump(), **edit})
+        except ValueError as exc:
+            raise ProjectError('fit_transform', '请检查各窗口上下限、渐变宽度、权重或窗函数。', b.dataset_id) from exc
+    return updated
+
+
+def validate_information(model, compiled):
+    """Match the frozen FEFFIT adapter's convention for the number of independent points."""
+    nind = sum(1 + 2 * (b.transform.kmax - b.transform.kmin) *
+               (b.transform.rmax - b.transform.rmin) / math.pi for b in model.bindings)
+    if nind <= len(compiled.free_ids):
+        raise ProjectError('insufficient_information', '该 k/R 窗的独立信息量不足以约束自由参数。', model.id)
+    return nind
+
+
 def _rebind(project, original, processing, intent):
-    value = original.model_dump(mode='json')
+    value = transform_model(original, intent.fit.get('transform_overrides')).model_dump(mode='json')
     value.update(id='am_' + uuid4().hex, revision=original.revision + 1,
                  title=original.title + ' · automatic run',
                  notes=original.notes + '\nDerived automatically from ' + original.id + '; model identity and physical relations supplied by the user.')
@@ -93,8 +124,6 @@ def _rebind(project, original, processing, intent):
             raise ProjectError('noise_revision', '噪声声明与已审查的处理版本不一致。', b['dataset_id'])
         noise['processing_revision_id'] = pp.id
         b['noise'] = NoiseSpec.model_validate(noise).model_dump(mode='json')
-        # Preserve the model's fit windows; the existing adapter rejects any
-        # new processing that fails to cover them rather than silently cropping.
     return ModelRevision.model_validate(value)
 
 

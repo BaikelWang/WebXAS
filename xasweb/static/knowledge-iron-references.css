@@ -1,0 +1,113 @@
+.iron-references .reference-limit {
+  padding: 10px 13px;
+  background: #eef0e7;
+  border-left: 3px solid #809980;
+  color: #354e42;
+  font-size: .9rem;
+}
+.iron-references .reference-context {color: #57645a; font-size: .86rem;}
+.iron-references .reference-context:empty {display: none;}
+.iron-references #reference-status {margin-top: 17px;}
+.iron-references .reference-retry {
+  background: var(--paper, #fffdf8);
+  border: 1px solid #b8c9bd;
+  border-radius: 6px;
+  color: var(--accent, #264d41);
+  cursor: pointer;
+  font: inherit;
+  padding: 6px 11px;
+}
+.iron-references .metrics {margin-top: 16px;}
+.iron-references .reference-table-scroll {max-width: 100%; overflow-x: auto; margin-top: 17px;}
+.iron-references .reference-comparisons {min-width: 600px;}
+.iron-references .reference-selected {min-width: 435px;}
+.iron-references .reference-all-table {min-width: 575px;}
+.iron-references .reference-table-scroll th,
+.iron-references .reference-table-scroll td {word-break: normal; overflow-wrap: normal;}
+.iron-references .reference-table-scroll tbody th {font-weight: 600;}
+.iron-references .reference-table-scroll th:first-child {width: 27%;}
+.iron-references .reference-all-table th:first-child {width: 12%;}
+.iron-references .reference-all-table th:nth-child(3) {width: 30%;}
+.iron-references .reference-selected-row {background: #edf2e8;}
+.iron-references .reference-example {margin-top: 17px;}
+.iron-references .reference-replay select {min-height: 42px;}
+.iron-references .reference-replay button {min-height: 42px;}
+.iron-references #reference-open-status:empty {display: none;}
+.iron-references .reference-anchor {scroll-margin-top: 75px;}
+.iron-references .reference-sources {margin-top: 20px;}
+.iron-references .reference-overlay {max-width: 940px; margin-inline: auto;}
+.iron-references .reference-downloads {margin-block: 15px;}
+.iron-references .reference-record-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+.iron-references .reference-record {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  background: #fffdf8;
+  border: 1px solid #dedfd5;
+  border-radius: 8px;
+}
+.iron-references .reference-record summary {font-size: .93rem; min-height: 30px;}
+.iron-references .reference-record-origin {display: block; color: #505e55; font-size: .83rem; margin-top: 3px;}
+.iron-references .reference-record dl {
+  display: grid;
+  grid-template-columns: minmax(5.4rem, max-content) minmax(0, 1fr);
+  gap: 5px 9px;
+  margin: 12px 0;
+  font-size: .86rem;
+}
+.iron-references .reference-record dt {color: #505e55;}
+.iron-references .reference-record dd {margin: 0; overflow-wrap: anywhere;}
+.iron-references .reference-visually-hidden {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.iron-references :is(button, a, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid #3b7664;
+  outline-offset: 2px;
+}
+.iron-references .reference-table-scroll:focus-visible {outline-offset: -2px;}
+
+@media (max-width: 680px) {
+  .shell .tabs:has(> [data-tab="references"]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.65rem, 1fr));
+    overflow: visible;
+  }
+  .iron-references .reference-comparisons {min-width: 435px;}
+  .iron-references .reference-selected {min-width: 306px;}
+  .iron-references .reference-record-list {grid-template-columns: 1fr;}
+  .iron-references .reference-record summary {min-height: 36px;}
+  .iron-references .reference-anchor {scroll-margin-top: 12px;}
+}
+
+.iron-references .tailings-open {
+  max-width: 45rem;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: end;
+}
+.iron-references .tailings-open select {display: block; margin-top: 4px; min-height: 42px;}
+.iron-references .tailings-open .next {min-height: 42px; margin-top: 0;}
+.iron-references .tailings-block {margin-top: 20px;}
+.iron-references .tailings-block h3 + p,
+.iron-references .tailings-block > p + p,
+.iron-references #iron-tailings-summary,
+.iron-references #iron-tailings-results .reference-context {margin-top: 8px;}
+.iron-references .tailings-figures {margin-top: 12px;}
+.iron-references .tailings-figures figure {min-width: 0; margin: 0;}
+.iron-references .tailings-figures .reference-downloads {margin: 0 8px 5px;}
+
+@media (max-width: 680px) {
+  .iron-references .tailings-open {grid-template-columns: minmax(0, 1fr);}
+  .iron-references #iron-tailings .reference-comparisons {min-width: 0;}
+  .iron-references #iron-tailings .reference-comparisons :is(th, td) {padding-inline: 4px;}
+  .iron-references #iron-tailings .reference-comparisons th:last-child {width: 20%;}
+}
